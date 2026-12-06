@@ -49,9 +49,9 @@ describe("Knight Hunt & Vanguard pathfinder", () => {
     assert.equal(path.length, 2);
   });
 
-  it("returns null for an off-board target", () => {
+  it("returns an empty array for an off-board target", () => {
     const path = findKnightHuntPath([1, 0], [8, 2]);
-    assert.equal(path, null);
+    assert.deepEqual(path, []);
   });
 
   it("plans and executes a knight hunt and appends to battleLog", () => {

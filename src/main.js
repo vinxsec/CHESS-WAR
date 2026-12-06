@@ -1,13 +1,12 @@
 import { WizardMatch } from "./match.js";
 import { BOARD_SIZE, squareKey } from "./chessboard.js";
 import { createStatueElement } from "./statues.js";
-import { ChamberStage } from "./chamber-stage.js";
 
 const FILES = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
 let match = new WizardMatch();
-let stage = null;
 let commanderName = "";
+let activeSlot = null;
 let selected = null;
 let legalTargets = [];
 let lastCaptureKey = null;
@@ -15,12 +14,25 @@ let lastMovedKey = null;
 let capturedByWhite = [];
 let capturedByBlack = [];
 
-function resetMatchState(name = commanderName) {
+export function resetBoardMatch(payload = {}) {
+  const nextName =
+    typeof payload === "string" ? payload : payload?.commanderName ?? commanderName;
+  const nextSlot =
+    typeof payload === "object" && payload !== null && "slot" in payload
+      ? payload.slot
+      : activeSlot;
+
   match = new WizardMatch();
-  commanderName = name || "";
+  commanderName = (nextName || "").trim();
+  activeSlot = nextSlot ?? null;
+
   if (commanderName) {
-    match.battleLog.push(`Commander ${commanderName} takes command of the stone vanguard.`);
+    const slotNote = activeSlot ? ` [Slot ${activeSlot}]` : "";
+    match.battleLog.push(
+      `Commander ${commanderName}${slotNote} takes command of the stone vanguard.`
+    );
   }
+
   selected = null;
   legalTargets = [];
   lastCaptureKey = null;
@@ -47,19 +59,6 @@ function ensureChamberChrome() {
     <div class="grave-row" id="grave-white"><span class="grave-label">Shattered Ivory:</span></div>
   `;
   frame.after(graveyard);
-}
-
-function bindControls() {
-  const resetBtn = document.getElementById("reset-btn");
-  if (!resetBtn) return;
-
-  resetBtn.addEventListener("click", () => {
-    if (stage) {
-      stage.open((name) => resetMatchState(name));
-    } else {
-      resetMatchState(commanderName);
-    }
-  });
 }
 
 function spawnRubbleBurst(cell, capturedSide) {
@@ -149,7 +148,10 @@ function render() {
   const logEl = document.getElementById("log-list");
   if (!turnEl || !boardEl || !logEl) return;
 
-  const prefix = commanderName ? `[${commanderName}] ` : "";
+  const slotPrefix = activeSlot ? `[Slot ${activeSlot}] ` : "";
+  const namePrefix = commanderName ? `[${commanderName}] ` : "";
+  const prefix = `${slotPrefix}${namePrefix}`;
+
   turnEl.textContent =
     match.status === "finished"
       ? `${prefix}Victory — ${match.winner} commands the chamber`
@@ -229,13 +231,11 @@ function render() {
   });
 }
 
-export function startChamber() {
+export function initChamber() {
   ensureChamberChrome();
-  bindControls();
   render();
+}
 
-  if (typeof document !== "undefined") {
-    stage = new ChamberStage(document.body);
-    stage.open((name) => resetMatchState(name));
-  }
+export function startChamber() {
+  initChamber();
 }

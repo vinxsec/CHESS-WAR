@@ -9,9 +9,17 @@ export default {
     path: path.resolve("dist"),
     clean: true,
   },
+  module: {
+    rules: [
+      {
+        test: /\.css$/i,
+        use: ["style-loader", "css-loader"],
+      },
+    ],
+  },
   plugins: [
     new HtmlWebpackPlugin({
-      title: "Magical Knight — Wizard Chess",
+      title: "Wizarding Chess",
     }),
   ],
   devServer: {

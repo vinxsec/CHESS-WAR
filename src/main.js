@@ -1,29 +1,35 @@
 import { WizardMatch } from "./match.js";
 import { BOARD_SIZE, squareKey } from "./chessboard.js";
+import { createStatueElement } from "./statues.js";
 
-const PIECE_SYMBOLS = {
-  white: {
-    king: "♔",
-    queen: "♕",
-    rook: "♖",
-    bishop: "♗",
-    knight: "♘",
-    pawn: "♙",
-  },
-  black: {
-    king: "♚",
-    queen: "♛",
-    rook: "♜",
-    bishop: "♝",
-    knight: "♞",
-    pawn: "♟",
-  },
-};
+const FILES = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
 let match = new WizardMatch();
 let selected = null;
 let legalTargets = [];
 let lastCaptureKey = null;
+let lastMovedKey = null;
+let capturedByWhite = [];
+let capturedByBlack = [];
+
+function ensureChamberChrome() {
+  const boardEl = document.getElementById("board");
+  if (!boardEl || boardEl.parentElement.classList.contains("board-frame")) return;
+
+  const frame = document.createElement("div");
+  frame.className = "board-frame";
+  boardEl.parentNode.insertBefore(frame, boardEl);
+  frame.appendChild(boardEl);
+
+  const graveyard = document.createElement("div");
+  graveyard.className = "graveyard";
+  graveyard.id = "graveyard";
+  graveyard.innerHTML = `
+    <div class="grave-row" id="grave-black"><span class="grave-label">Shattered Obsidian:</span></div>
+    <div class="grave-row" id="grave-white"><span class="grave-label">Shattered Ivory:</span></div>
+  `;
+  frame.after(graveyard);
+}
 
 function bindControls() {
   const resetBtn = document.getElementById("reset-btn");
@@ -34,8 +40,38 @@ function bindControls() {
     selected = null;
     legalTargets = [];
     lastCaptureKey = null;
+    lastMovedKey = null;
+    capturedByWhite = [];
+    capturedByBlack = [];
     render();
   });
+}
+
+function spawnRubbleBurst(cell, capturedSide) {
+  const burst = document.createElement("div");
+  burst.className = "rubble-burst";
+
+  const vectors = [
+    ["-34px", "-28px", "-140deg"],
+    ["32px", "-30px", "160deg"],
+    ["-38px", "18px", "-95deg"],
+    ["36px", "22px", "125deg"],
+    ["-14px", "-40px", "75deg"],
+    ["16px", "36px", "-110deg"],
+    ["-26px", "34px", "190deg"],
+    ["28px", "-14px", "-65deg"],
+  ];
+
+  vectors.forEach(([dx, dy, rot], idx) => {
+    const shard = document.createElement("span");
+    shard.className = `shard ${capturedSide === "black" && idx % 2 === 0 ? "crimson" : ""}`;
+    shard.style.setProperty("--dx", dx);
+    shard.style.setProperty("--dy", dy);
+    shard.style.setProperty("--rot", rot);
+    burst.appendChild(shard);
+  });
+
+  cell.appendChild(burst);
 }
 
 function handleSquareClick(x, y) {
@@ -47,7 +83,19 @@ function handleSquareClick(x, y) {
 
   if (selected && isLegalDestination) {
     const outcome = match.makeMove(selected, clicked);
-    lastCaptureKey = outcome.ok && outcome.result?.captured ? clickedKey : null;
+    if (outcome.ok) {
+      lastMovedKey = clickedKey;
+      if (outcome.result?.captured) {
+        lastCaptureKey = clickedKey;
+        if (outcome.result.captured.side === "black") {
+          capturedByWhite.push(outcome.result.captured);
+        } else {
+          capturedByBlack.push(outcome.result.captured);
+        }
+      } else {
+        lastCaptureKey = null;
+      }
+    }
     selected = null;
     legalTargets = [];
     render();
@@ -64,7 +112,20 @@ function handleSquareClick(x, y) {
   }
 
   lastCaptureKey = null;
+  lastMovedKey = null;
   render();
+}
+
+function renderGraveyard() {
+  const blackRow = document.getElementById("grave-black");
+  const whiteRow = document.getElementById("grave-white");
+  if (!blackRow || !whiteRow) return;
+
+  blackRow.innerHTML = `<span class="grave-label">Shattered Obsidian:</span>`;
+  capturedByWhite.forEach((p) => blackRow.appendChild(createStatueElement(p.side, p.type)));
+
+  whiteRow.innerHTML = `<span class="grave-label">Shattered Ivory:</span>`;
+  capturedByBlack.forEach((p) => whiteRow.appendChild(createStatueElement(p.side, p.type)));
 }
 
 function render() {
@@ -81,6 +142,12 @@ function render() {
   const legalSet = new Set(legalTargets.map(squareKey));
   const selectedKey = selected ? squareKey(selected) : null;
 
+  boardEl.classList.remove("quake");
+  if (lastCaptureKey) {
+    void boardEl.offsetWidth;
+    boardEl.classList.add("quake");
+  }
+
   boardEl.innerHTML = "";
 
   for (let y = BOARD_SIZE - 1; y >= 0; y--) {
@@ -96,19 +163,40 @@ function render() {
         cell.classList.add("legal");
         if (piece) cell.classList.add("capture");
       }
-      if (key === lastCaptureKey) cell.classList.add("shatter");
+
+      if (x === 0) {
+        const rank = document.createElement("span");
+        rank.className = "coord-rank";
+        rank.textContent = String(y + 1);
+        cell.appendChild(rank);
+      }
+
+      if (y === 0) {
+        const file = document.createElement("span");
+        file.className = "coord-file";
+        file.textContent = FILES[x];
+        cell.appendChild(file);
+      }
 
       if (piece) {
-        const span = document.createElement("span");
-        span.className = `piece-${piece.side}`;
-        span.textContent = PIECE_SYMBOLS[piece.side][piece.type];
-        cell.appendChild(span);
+        const statue = createStatueElement(piece.side, piece.type);
+        if (key === lastMovedKey && lastCaptureKey) {
+          statue.classList.add("striking");
+        }
+        cell.appendChild(statue);
+      }
+
+      if (key === lastCaptureKey) {
+        const fallenSide = piece?.side === "white" ? "black" : "white";
+        spawnRubbleBurst(cell, fallenSide);
       }
 
       cell.addEventListener("click", () => handleSquareClick(x, y));
       boardEl.appendChild(cell);
     }
   }
+
+  renderGraveyard();
 
   logEl.innerHTML = "";
   [...match.battleLog].reverse().forEach((entry) => {
@@ -126,6 +214,7 @@ function render() {
 }
 
 export function startChamber() {
+  ensureChamberChrome();
   bindControls();
   render();
 }

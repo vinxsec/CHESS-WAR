@@ -1,5 +1,6 @@
 import { Chessboard, BOARD_SIZE, isValidSquare } from "./chessboard.js";
 import { createStandardArmy } from "./pieces.js";
+import { findKnightHuntPath } from "./hunt.js";
 
 export class WizardMatch {
   constructor() {
@@ -68,5 +69,83 @@ export class WizardMatch {
 
     this.turn = this.turn === "white" ? "black" : "white";
     return { ok: true, entry, result, gameOver: false };
+  }
+
+  planKnightHunt(from, to) {
+    if (this.status !== "active") {
+      return { ok: false, reason: "Match is already finished.", path: [] };
+    }
+
+    const piece = this.board.getPieceAt(from);
+    if (!piece) {
+      return { ok: false, reason: "No piece at starting square.", path: [] };
+    }
+
+    if (piece.side !== this.turn) {
+      return { ok: false, reason: `It is ${this.turn}'s turn.`, path: [] };
+    }
+
+    if (piece.type !== "knight") {
+      return { ok: false, reason: "Only a knight can execute a hunt march.", path: [] };
+    }
+
+    const path = findKnightHuntPath(from, to);
+    if (path.length < 2) {
+      return { ok: false, reason: "No valid hunt path to target.", path: [] };
+    }
+
+    const occupant = this.board.getPieceAt(to);
+    if (occupant && occupant.side === piece.side) {
+      return { ok: false, reason: "Target square is held by an allied statue.", path: [] };
+    }
+
+    return { ok: true, path, targetPiece: occupant || null };
+  }
+
+  executeKnightHunt(from, to) {
+    const plan = this.planKnightHunt(from, to);
+    if (!plan.ok) {
+      return { ok: false, reason: plan.reason, path: [] };
+    }
+
+    const knight = this.board.removePiece(from);
+    const captured = this.board.removePiece(to);
+    this.board.placePiece(knight, to);
+
+    if (captured) {
+      this.captured[captured.side].push(captured);
+    }
+
+    const routeText = plan.path.map(([x, y]) => `[${x},${y}]`).join(" -> ");
+    const leaps = plan.path.length - 1;
+
+    let logEntry = `${knight.side} knight hunts in ${leaps} leap${leaps === 1 ? "" : "s"}: ${routeText}`;
+
+    if (captured) {
+      logEntry +=
+        captured.type === "king"
+          ? `, overthrowing the ${captured.side} king on the stone floor!`
+          : `, shattering the ${captured.side} ${captured.type} on impact!`;
+    }
+
+    this.battleLog.push(logEntry);
+
+    let gameOver = false;
+    if (captured && captured.type === "king") {
+      this.status = "finished";
+      this.winner = knight.side;
+      gameOver = true;
+      this.battleLog.push(`${knight.side.toUpperCase()} claims the chamber in a single relentless hunt!`);
+    } else {
+      this.turn = this.turn === "white" ? "black" : "white";
+    }
+
+    return {
+      ok: true,
+      path: plan.path,
+      captured: captured || null,
+      gameOver,
+      winner: this.winner || null,
+    };
   }
 }

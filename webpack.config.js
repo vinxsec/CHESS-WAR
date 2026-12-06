@@ -3,7 +3,7 @@ import HtmlWebpackPlugin from "html-webpack-plugin";
 
 export default {
   mode: "development",
-  entry: "./main.js",
+  entry: "./src/index.js",
   output: {
     filename: "bundle.js",
     path: path.resolve("dist"),
@@ -19,7 +19,7 @@ export default {
   },
   plugins: [
     new HtmlWebpackPlugin({
-      title: "Wizarding Chess",
+      template: "./src/index.html",
     }),
   ],
   devServer: {

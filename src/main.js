@@ -1,4 +1,3 @@
-import "./style.css";
 import { WizardMatch } from "./match.js";
 import { BOARD_SIZE, squareKey } from "./chessboard.js";
 
@@ -26,24 +25,11 @@ let selected = null;
 let legalTargets = [];
 let lastCaptureKey = null;
 
-function buildLayout() {
-  document.body.innerHTML = `
-    <main class="chamber">
-      <section class="board-wrapper">
-        <header class="status-bar">
-          <span class="turn-indicator" id="turn-indicator"></span>
-          <button class="reset-btn" id="reset-btn" type="button">Reset Chamber</button>
-        </header>
-        <div class="board" id="board"></div>
-      </section>
-      <aside class="chronicle">
-        <h2>Battle Chronicle</h2>
-        <ul class="log-list" id="log-list"></ul>
-      </aside>
-    </main>
-  `;
+function bindControls() {
+  const resetBtn = document.getElementById("reset-btn");
+  if (!resetBtn) return;
 
-  document.getElementById("reset-btn").addEventListener("click", () => {
+  resetBtn.addEventListener("click", () => {
     match = new WizardMatch();
     selected = null;
     legalTargets = [];
@@ -85,6 +71,7 @@ function render() {
   const turnEl = document.getElementById("turn-indicator");
   const boardEl = document.getElementById("board");
   const logEl = document.getElementById("log-list");
+  if (!turnEl || !boardEl || !logEl) return;
 
   turnEl.textContent =
     match.status === "finished"
@@ -126,7 +113,11 @@ function render() {
   logEl.innerHTML = "";
   [...match.battleLog].reverse().forEach((entry) => {
     const li = document.createElement("li");
-    if (entry.includes("shattering") || entry.includes("toppling") || entry.includes("overthrowing")) {
+    if (
+      entry.includes("shattering") ||
+      entry.includes("toppling") ||
+      entry.includes("overthrowing")
+    ) {
       li.classList.add("capture-entry");
     }
     li.textContent = entry;
@@ -134,5 +125,7 @@ function render() {
   });
 }
 
-buildLayout();
-render();
+export function startChamber() {
+  bindControls();
+  render();
+}

@@ -29,3 +29,5 @@ STEP 5
 Time to action, and figure out code!
 
 that is right!! imagining the queen singing "I need a hero" while the knight slashing back and forth between hops not letting harm to come to his queen!
+
+so, what is the best way to bring a full sized knight, and the same for the rest of the figures? like imagine this: an overlay, you click start battle, and a short animated sequence of all of the characters getting into their positions to get ready, you type your name to save the game, continue, and the and battle starts

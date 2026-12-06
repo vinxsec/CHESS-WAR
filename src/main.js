@@ -1,16 +1,34 @@
 import { WizardMatch } from "./match.js";
 import { BOARD_SIZE, squareKey } from "./chessboard.js";
 import { createStatueElement } from "./statues.js";
+import { ChamberStage } from "./chamber-stage.js";
 
 const FILES = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
 let match = new WizardMatch();
+let stage = null;
+let commanderName = "";
 let selected = null;
 let legalTargets = [];
 let lastCaptureKey = null;
 let lastMovedKey = null;
 let capturedByWhite = [];
 let capturedByBlack = [];
+
+function resetMatchState(name = commanderName) {
+  match = new WizardMatch();
+  commanderName = name || "";
+  if (commanderName) {
+    match.battleLog.push(`Commander ${commanderName} takes command of the stone vanguard.`);
+  }
+  selected = null;
+  legalTargets = [];
+  lastCaptureKey = null;
+  lastMovedKey = null;
+  capturedByWhite = [];
+  capturedByBlack = [];
+  render();
+}
 
 function ensureChamberChrome() {
   const boardEl = document.getElementById("board");
@@ -36,14 +54,11 @@ function bindControls() {
   if (!resetBtn) return;
 
   resetBtn.addEventListener("click", () => {
-    match = new WizardMatch();
-    selected = null;
-    legalTargets = [];
-    lastCaptureKey = null;
-    lastMovedKey = null;
-    capturedByWhite = [];
-    capturedByBlack = [];
-    render();
+    if (stage) {
+      stage.open((name) => resetMatchState(name));
+    } else {
+      resetMatchState(commanderName);
+    }
   });
 }
 
@@ -134,10 +149,11 @@ function render() {
   const logEl = document.getElementById("log-list");
   if (!turnEl || !boardEl || !logEl) return;
 
+  const prefix = commanderName ? `[${commanderName}] ` : "";
   turnEl.textContent =
     match.status === "finished"
-      ? `Victory — ${match.winner} commands the chamber`
-      : `Turn: ${match.turn}`;
+      ? `${prefix}Victory — ${match.winner} commands the chamber`
+      : `${prefix}Turn: ${match.turn}`;
 
   const legalSet = new Set(legalTargets.map(squareKey));
   const selectedKey = selected ? squareKey(selected) : null;
@@ -217,4 +233,9 @@ export function startChamber() {
   ensureChamberChrome();
   bindControls();
   render();
+
+  if (typeof document !== "undefined") {
+    stage = new ChamberStage(document.body);
+    stage.open((name) => resetMatchState(name));
+  }
 }

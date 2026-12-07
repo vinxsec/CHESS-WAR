@@ -1,4 +1,4 @@
-export const BOARD_TILE_SIZE = 2.2;
+export const BOARD_TILE_SIZE = 3.6;
 
 export const SIDE_STYLE = {
   white: {
@@ -6,7 +6,6 @@ export const SIDE_STYLE = {
     accent: 0xb83b28,
     trim: 0xe5a33d,
     eyeGlow: 0xffe08a,
-    fireGlow: 0xf59e35,
     metalness: 0.55,
     roughness: 0.35,
   },
@@ -15,7 +14,6 @@ export const SIDE_STYLE = {
     accent: 0x8c1d24,
     trim: 0xd43b3b,
     eyeGlow: 0xff4d4d,
-    fireGlow: 0xe03838,
     metalness: 0.65,
     roughness: 0.32,
   },
@@ -47,31 +45,52 @@ function createHeadGroup(THREE, cfg, armorMat, trimMat, role, h) {
   const helm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), armorMat);
   helm.castShadow = true;
 
+  // Faint slit glow tucked just behind/inside the visor opening
+  const visorMat = new THREE.MeshBasicMaterial({
+    color: cfg.eyeGlow,
+    transparent: true,
+    opacity: 0.0,
+  });
   const visorGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.045, 0.06),
-    new THREE.MeshBasicMaterial({ color: cfg.eyeGlow })
+    new THREE.BoxGeometry(0.18, 0.032, 0.03),
+    visorMat
   );
-  visorGlow.position.set(0, 0.02, 0.2);
+  visorGlow.position.set(0, 0.015, 0.195);
   headGroup.add(helm, visorGlow);
 
   if (role === "queen") {
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.26, 7), trimMat);
-    crown.position.set(0, 0.3, 0);
-    headGroup.add(crown);
+    const diadem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.23, 0.11, 12),
+      trimMat
+    );
+    diadem.position.set(0, 0.22, 0);
+    const crest = new THREE.Mesh(
+      new THREE.ConeGeometry(0.16, 0.28, 6),
+      trimMat
+    );
+    crest.position.set(0, 0.38, 0.04);
+    headGroup.add(diadem, crest);
   } else if (role === "king") {
     const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.21, 0.21, 0.09, 12),
+      new THREE.CylinderGeometry(0.22, 0.23, 0.12, 14),
       trimMat
     );
     band.position.set(0, 0.22, 0);
-    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.05), trimMat);
-    crossV.position.set(0, 0.35, 0);
-    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.05), trimMat);
-    crossH.position.set(0, 0.37, 0);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.05), trimMat);
+    crossV.position.set(0, 0.37, 0);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.05), trimMat);
+    crossH.position.set(0, 0.4, 0);
     headGroup.add(band, crossV, crossH);
   }
 
   return { headGroup, visorGlow };
+}
+
+export function setUnitEyeGlow(rig, strength = 0) {
+  if (!rig?.visorGlow?.material) return;
+  const clamped = Math.max(0, Math.min(1, strength));
+  rig.visorGlow.material.opacity = clamped * 0.45;
+  rig.visorGlow.visible = clamped > 0.01;
 }
 
 export function createWarriorMesh(THREE, role, side) {
@@ -92,8 +111,8 @@ export function createWarriorMesh(THREE, role, side) {
   });
   const trimMat = new THREE.MeshStandardMaterial({
     color: cfg.trim,
-    metalness: 0.8,
-    roughness: 0.25,
+    metalness: 0.85,
+    roughness: 0.22,
   });
 
   const heightMap = {
@@ -104,6 +123,7 @@ export function createWarriorMesh(THREE, role, side) {
     king: 2.05,
   };
   const h = heightMap[role] || 1.75;
+  const isRoyal = role === "king" || role === "queen";
 
   const legGeo = new THREE.CylinderGeometry(0.11, 0.09, h * 0.42, 10);
   const leftLeg = new THREE.Mesh(legGeo, armorMat);
@@ -122,11 +142,11 @@ export function createWarriorMesh(THREE, role, side) {
   torso.castShadow = true;
 
   const cloak = new THREE.Mesh(
-    new THREE.ConeGeometry(0.46, h * 0.62, 12, 1, true),
+    new THREE.ConeGeometry(isRoyal ? 0.56 : 0.46, h * 0.68, 12, 1, true),
     cloakMat
   );
-  cloak.position.set(0, h * 0.46, -0.14);
-  cloak.rotation.x = 0.14;
+  cloak.position.set(0, h * 0.45, isRoyal ? -0.18 : -0.14);
+  cloak.rotation.x = isRoyal ? 0.2 : 0.14;
   cloak.castShadow = true;
 
   const pauldronGeo = new THREE.SphereGeometry(0.18, 12, 10);
@@ -137,7 +157,25 @@ export function createWarriorMesh(THREE, role, side) {
 
   pivot.add(leftLeg, rightLeg, torso, cloak, leftPauldron, rightPauldron);
 
-  if (role === "mage" || role === "vanguard") {
+  if (isRoyal) {
+    const mantle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.48, 0.22, 14, 1, true),
+      trimMat
+    );
+    mantle.position.set(0, h * 0.74, -0.02);
+    pivot.add(mantle);
+
+    const scepter = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 1.35, 8),
+      trimMat
+    );
+    scepter.position.set(0.42, h * 0.38, 0.12);
+    scepter.rotation.x = 0.14;
+
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), trimMat);
+    orb.position.set(0.42, h * 0.38 + 0.7, 0.21);
+    pivot.add(scepter, orb);
+  } else if (role === "mage" || role === "vanguard") {
     const weapon = new THREE.Mesh(
       new THREE.CylinderGeometry(0.03, 0.03, 1.5, 8),
       trimMat
@@ -164,9 +202,6 @@ export function createWarriorMesh(THREE, role, side) {
     leftLeg,
     rightLeg,
     visorGlow,
-    fireLight: null,
-    fireAura: null,
-    maneGlow: null,
   };
 }
 
@@ -209,19 +244,7 @@ export function createKnightOnWarhorseMesh(THREE, side) {
   horseHead.rotation.x = 0.65;
   horseHead.castShadow = true;
 
-  const maneMat = new THREE.MeshStandardMaterial({
-    color: cfg.fireGlow,
-    emissive: cfg.fireGlow,
-    emissiveIntensity: 0.4,
-    roughness: 0.4,
-  });
-  const maneGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.62, 0.16),
-    maneMat
-  );
-  maneGlow.position.set(0, 0.28, -0.02);
-  maneGlow.rotation.x = 0.42;
-  neckGroup.add(neck, horseHead, maneGlow);
+  neckGroup.add(neck, horseHead);
 
   const legGeo = new THREE.CylinderGeometry(0.11, 0.085, 0.62, 10);
   const fl = new THREE.Mesh(legGeo, armorMat);
@@ -247,14 +270,19 @@ export function createKnightOnWarhorseMesh(THREE, side) {
   cape.position.set(0, 1.24, -0.26);
   cape.rotation.x = 0.22;
 
+  const visorMat = new THREE.MeshBasicMaterial({
+    color: cfg.eyeGlow,
+    transparent: true,
+    opacity: 0.0,
+  });
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 1.9, 0.02);
   const helm = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), armorMat);
   const visorGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.045, 0.06),
-    new THREE.MeshBasicMaterial({ color: cfg.eyeGlow })
+    new THREE.BoxGeometry(0.18, 0.032, 0.03),
+    visorMat
   );
-  visorGlow.position.set(0, 0.02, 0.19);
+  visorGlow.position.set(0, 0.015, 0.185);
   headGroup.add(helm, visorGlow);
 
   const lance = new THREE.Mesh(
@@ -263,18 +291,6 @@ export function createKnightOnWarhorseMesh(THREE, side) {
   );
   lance.position.set(0.36, 1.55, 0.28);
   lance.rotation.x = 0.35;
-
-  const auraMat = new THREE.MeshBasicMaterial({
-    color: cfg.fireGlow,
-    transparent: true,
-    opacity: 0.0,
-    wireframe: true,
-  });
-  const fireAura = new THREE.Mesh(new THREE.SphereGeometry(1.15, 14, 12), auraMat);
-  fireAura.position.set(0, 1.15, 0.12);
-
-  const fireLight = new THREE.PointLight(cfg.fireGlow, 0, 5.5);
-  fireLight.position.set(0, 1.4, 0.4);
 
   pivot.add(
     body,
@@ -286,9 +302,7 @@ export function createKnightOnWarhorseMesh(THREE, side) {
     riderTorso,
     cape,
     headGroup,
-    lance,
-    fireAura,
-    fireLight
+    lance
   );
 
   return {
@@ -298,9 +312,6 @@ export function createKnightOnWarhorseMesh(THREE, side) {
     leftLeg: fl,
     rightLeg: hr,
     visorGlow,
-    fireLight,
-    fireAura,
-    maneGlow,
   };
 }
 
@@ -310,14 +321,14 @@ export function buildChessboardGroup(THREE) {
   const span = tileSize * 8;
 
   const lightMat = new THREE.MeshStandardMaterial({
-    color: 0xd6c7ad,
-    roughness: 0.5,
-    metalness: 0.12,
+    color: 0xe0d2b8,
+    roughness: 0.48,
+    metalness: 0.14,
   });
   const darkMat = new THREE.MeshStandardMaterial({
-    color: 0x221d1f,
-    roughness: 0.6,
-    metalness: 0.2,
+    color: 0x241e21,
+    roughness: 0.58,
+    metalness: 0.22,
   });
   const plinthMat = new THREE.MeshStandardMaterial({
     color: 0x151211,
@@ -325,29 +336,29 @@ export function buildChessboardGroup(THREE) {
     metalness: 0.25,
   });
   const trimMat = new THREE.MeshStandardMaterial({
-    color: 0xb88635,
-    roughness: 0.35,
-    metalness: 0.75,
+    color: 0xc9943b,
+    roughness: 0.32,
+    metalness: 0.78,
   });
 
   const plinth = new THREE.Mesh(
-    new THREE.BoxGeometry(span + 1.8, 0.45, span + 1.8),
+    new THREE.BoxGeometry(span + 2.8, 0.6, span + 2.8),
     plinthMat
   );
-  plinth.position.set(0, -0.26, 0);
+  plinth.position.set(0, -0.34, 0);
   plinth.receiveShadow = true;
   boardGroup.add(plinth);
 
-  const borderThickness = 0.28;
-  const borderHeight = 0.18;
+  const borderThickness = 0.45;
+  const borderHeight = 0.26;
   const edgeSpan = span + borderThickness * 2;
   const edgeOffset = span / 2 + borderThickness / 2;
 
   const edges = [
-    [edgeSpan, borderHeight, borderThickness, 0, 0.02, -edgeOffset],
-    [edgeSpan, borderHeight, borderThickness, 0, 0.02, edgeOffset],
-    [borderThickness, borderHeight, span, -edgeOffset, 0.02, 0],
-    [borderThickness, borderHeight, span, edgeOffset, 0.02, 0],
+    [edgeSpan, borderHeight, borderThickness, 0, 0.04, -edgeOffset],
+    [edgeSpan, borderHeight, borderThickness, 0, 0.04, edgeOffset],
+    [borderThickness, borderHeight, span, -edgeOffset, 0.04, 0],
+    [borderThickness, borderHeight, span, edgeOffset, 0.04, 0],
   ];
 
   edges.forEach(([w, h, d, x, y, z]) => {
@@ -356,7 +367,7 @@ export function buildChessboardGroup(THREE) {
     boardGroup.add(rail);
   });
 
-  const tileGeo = new THREE.BoxGeometry(tileSize - 0.04, 0.14, tileSize - 0.04);
+  const tileGeo = new THREE.BoxGeometry(tileSize - 0.06, 0.18, tileSize - 0.06);
 
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
@@ -386,21 +397,21 @@ export function buildChamberPillarsGroup(THREE) {
     metalness: 0.68,
   });
 
-  const shaftGeo = new THREE.CylinderGeometry(0.75, 0.9, 14, 12);
-  const capGeo = new THREE.BoxGeometry(2.1, 0.55, 2.1);
+  const shaftGeo = new THREE.CylinderGeometry(0.95, 1.15, 18, 12);
+  const capGeo = new THREE.BoxGeometry(2.6, 0.7, 2.6);
 
-  [-15.5, 15.5].forEach((x) => {
-    [-14, -4, 6, 16].forEach((z) => {
+  [-21, 21].forEach((x) => {
+    [-20, -8, 4, 16].forEach((z) => {
       const pillar = new THREE.Group();
       const shaft = new THREE.Mesh(shaftGeo, pillarMat);
-      shaft.position.y = 7;
+      shaft.position.y = 9;
       shaft.castShadow = true;
       shaft.receiveShadow = true;
 
       const base = new THREE.Mesh(capGeo, capMat);
-      base.position.y = 0.28;
+      base.position.y = 0.35;
       const capital = new THREE.Mesh(capGeo, capMat);
-      capital.position.y = 13.8;
+      capital.position.y = 17.8;
 
       pillar.add(shaft, base, capital);
       pillar.position.set(x, 0, z);

@@ -5,7 +5,9 @@ import {
   createKnightOnWarhorseMesh,
   buildChessboardGroup,
   buildChamberPillarsGroup,
+  setUnitEyeGlow,
 } from "./chamber.meshes.js";
+import { ChamberSilentReel } from "./silent.reel.js";
 
 const SAVE_SLOTS_KEY = "wizarding_chess_save_slots_v1";
 const SLOT_COUNT = 3;
@@ -15,6 +17,44 @@ function smoothstep(t) {
   return clamped * clamped * (3 - 2 * clamped);
 }
 
+function setBoardVisibility(boardGroup, amount) {
+  if (!boardGroup) return;
+  const clamped = Math.max(0, Math.min(1, amount));
+  if (clamped <= 0.01) {
+    boardGroup.visible = false;
+    return;
+  }
+
+  boardGroup.visible = true;
+  const fading = clamped < 0.995;
+
+  boardGroup.traverse((child) => {
+    if (!child.isMesh || !child.material) return;
+    const materials = Array.isArray(child.material)
+      ? child.material
+      : [child.material];
+
+    materials.forEach((mat) => {
+      if (mat.userData.baseOpacity === undefined) {
+        mat.userData.baseOpacity = mat.opacity ?? 1;
+      }
+      if (fading) {
+        if (!mat.transparent) {
+          mat.transparent = true;
+          mat.needsUpdate = true;
+        }
+        mat.opacity = mat.userData.baseOpacity * clamped;
+      } else {
+        mat.opacity = mat.userData.baseOpacity;
+        if (mat.transparent) {
+          mat.transparent = false;
+          mat.needsUpdate = true;
+        }
+      }
+    });
+  });
+}
+
 export class ChamberStage {
   constructor(mountEl = document.body) {
     this.mountEl = mountEl;
@@ -22,6 +62,9 @@ export class ChamberStage {
     this.closeTimerId = null;
     this.selectedSlot = 1;
     this.onComplete = null;
+    this.reelPlayedThisOpen = false;
+    this.reelPlaying = false;
+    this.pausedStageElapsed = 0;
     this.sceneReady = false;
     this.units = [];
     this.renderer = {
@@ -33,6 +76,7 @@ export class ChamberStage {
     };
 
     this.buildDom();
+    this.silentReel = new ChamberSilentReel(this.overlay);
     this.bindEvents();
   }
 
@@ -53,11 +97,11 @@ export class ChamberStage {
 
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color(0x090706);
-      this.scene.fog = new THREE.FogExp2(0x090706, 0.022);
+      this.scene.fog = new THREE.FogExp2(0x090706, 0.016);
 
-      this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 120);
-      this.camera.position.set(0, 6.2, 22.5);
-      this.camera.lookAt(0, 1.4, -2.5);
+      this.camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 180);
+      this.camera.position.set(0, 6.5, 25.0);
+      this.camera.lookAt(0, 1.6, 2.0);
 
       try {
         this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -74,31 +118,32 @@ export class ChamberStage {
         };
       }
 
-      const ambient = new THREE.AmbientLight(0x5c4b3b, 1.3);
+      const ambient = new THREE.AmbientLight(0x5c4b3b, 1.35);
       this.scene.add(ambient);
 
       const keySpot = new THREE.SpotLight(
         0xffdfa8,
-        55,
-        65,
-        Math.PI * 0.38,
+        85,
+        95,
+        Math.PI * 0.42,
         0.55,
         1.1
       );
-      keySpot.position.set(0, 16.5, 9.0);
+      keySpot.position.set(0, 20.0, 12.0);
       keySpot.castShadow = true;
       this.scene.add(keySpot);
 
-      const boardLight = new THREE.PointLight(0xe5a33d, 22, 34);
-      boardLight.position.set(0, 7.5, -4.5);
+      const boardCenterZ = -22.0;
+      const boardLight = new THREE.PointLight(0xe5a33d, 38, 52);
+      boardLight.position.set(0, 9.5, boardCenterZ);
       this.scene.add(boardLight);
 
-      const rimLight = new THREE.DirectionalLight(0xb84339, 1.8);
-      rimLight.position.set(-12, 8, -10);
+      const rimLight = new THREE.DirectionalLight(0xb84339, 2.0);
+      rimLight.position.set(-14, 10, -24);
       this.scene.add(rimLight);
 
       const floor = new THREE.Mesh(
-        new THREE.PlaneGeometry(70, 64),
+        new THREE.PlaneGeometry(110, 110),
         new THREE.MeshStandardMaterial({
           color: 0x171311,
           roughness: 0.8,
@@ -112,9 +157,9 @@ export class ChamberStage {
       this.pillarsGroup = buildChamberPillarsGroup(THREE);
       this.scene.add(this.pillarsGroup);
 
-      const boardCenterZ = -4.5;
       this.boardGroup = buildChessboardGroup(THREE);
       this.boardGroup.position.set(0, 0.04, boardCenterZ);
+      this.boardGroup.visible = false;
       this.scene.add(this.boardGroup);
 
       const curtainMat = new THREE.MeshStandardMaterial({
@@ -122,11 +167,11 @@ export class ChamberStage {
         roughness: 0.85,
         metalness: 0.05,
       });
-      const curtainGeo = new THREE.BoxGeometry(16, 13, 0.45);
+      const curtainGeo = new THREE.BoxGeometry(20, 16, 0.5);
       this.leftCurtain = new THREE.Mesh(curtainGeo, curtainMat);
-      this.leftCurtain.position.set(-7.8, 6.2, 8.5);
+      this.leftCurtain.position.set(-9.8, 7.5, 13.0);
       this.rightCurtain = new THREE.Mesh(curtainGeo, curtainMat);
-      this.rightCurtain.position.set(7.8, 6.2, 8.5);
+      this.rightCurtain.position.set(9.8, 7.5, 13.0);
       this.scene.add(this.leftCurtain, this.rightCurtain);
 
       const fileCoords = [-3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5].map(
@@ -141,46 +186,58 @@ export class ChamberStage {
             ? createKnightOnWarhorseMesh(THREE, entry.side)
             : createWarriorMesh(THREE, entry.role, entry.side);
 
+        setUnitEyeGlow(rig, 0);
+
         const isWhite = entry.side === "white";
         const rankSlot = isWhite ? whiteIdx++ : blackIdx++;
         const fileIdx = rankSlot % 8;
         const rowInSide = Math.floor(rankSlot / 8);
 
-        const stageX = (fileIdx - 3.5) * 2.15;
-        const stageZ = isWhite
-          ? 6.4 - rowInSide * 1.5
-          : 4.4 - rowInSide * 1.5;
+        const pairIndex = Math.floor(rankSlot / 2);
+        const pairSign = rankSlot % 2 === 0 ? 1 : -1;
+        const hugsWithComrade =
+          entry.role !== "knight" && (pairIndex === 0 || pairIndex === 2);
 
-        const startX = isWhite ? -24 - rowInSide * 2.2 : 24 + rowInSide * 2.2;
+        const bowX = (fileIdx - 3.5) * 3.1;
+        const bowZ = isWhite ? 12.0 - rowInSide * 2.2 : 9.0 - rowInSide * 2.2;
 
-        const sideCenterX = isWhite ? -3.6 : 3.6;
-        const huddleOffset = ((rankSlot % 4) - 1.5) * 1.1;
-        const huddleDepth = (Math.floor(rankSlot / 4) - 1.5) * 1.05;
+        const hallMarchX = (fileIdx - 3.5) * 3.35;
+        const hallMarchZ = isWhite
+          ? -3.5 - rowInSide * 2.4
+          : -6.5 - rowInSide * 2.4;
+
+        const sideCenterX = isWhite ? -6.2 : 6.2;
+        const huddleOffset = ((rankSlot % 4) - 1.5) * 1.9;
+        const huddleDepth = (Math.floor(rankSlot / 4) - 1.5) * 1.75;
         const huddleX = sideCenterX + huddleOffset;
-        const huddleZ = (isWhite ? 3.0 : -1.4) + huddleDepth;
+        const huddleZ = (isWhite ? -11.5 : -16.5) + huddleDepth;
 
+        const isRoyalOrBack = rowInSide === 0;
         const presetX = fileCoords[fileIdx];
         const boardRankOffset = isWhite
-          ? rowInSide === 0
-            ? 1.5
+          ? isRoyalOrBack
+            ? 3.5
             : 2.5
-          : rowInSide === 0
-            ? -2.5
-            : -1.5;
+          : isRoyalOrBack
+            ? -3.5
+            : -2.5;
         const presetZ = boardCenterZ + boardRankOffset * BOARD_TILE_SIZE;
 
-        rig.root.position.set(startX, 0, stageZ);
-        rig.root.rotation.y = isWhite ? Math.PI * 0.45 : -Math.PI * 0.45;
+        rig.root.position.set(bowX, 0, bowZ);
+        rig.root.rotation.y = 0;
         this.scene.add(rig.root);
 
         return {
           ...entry,
           idx,
           rankSlot,
+          hugsWithComrade,
+          pairSign,
           rig,
-          stageX,
-          stageZ,
-          startX,
+          bowX,
+          bowZ,
+          hallMarchX,
+          hallMarchZ,
           huddleX,
           huddleZ,
           presetX,
@@ -483,6 +540,9 @@ export class ChamberStage {
   open(onComplete, options = {}) {
     clearTimeout(this.closeTimerId);
     this.onComplete = onComplete;
+    this.reelPlayedThisOpen = false;
+    this.reelPlaying = false;
+    this.pausedStageElapsed = 0;
     this.phase = "blackout";
     this.seqStart = performance.now();
 
@@ -526,8 +586,7 @@ export class ChamberStage {
     this.stageStart = performance.now();
     this.titleScreen.style.display = "none";
     this.overlay.style.background = "#070605";
-    this.banner.style.display = "block";
-    this.banner.textContent = "Entering the Grand Chamber";
+    this.banner.style.display = "none";
     this.stageViewport.style.display = "block";
     this.skipBtn.style.display = "inline-block";
 
@@ -540,6 +599,7 @@ export class ChamberStage {
 
   showSavePrompt() {
     this.phase = "ready";
+    this.banner.style.display = "block";
     this.banner.textContent = "Choose Slot, Name Commander & Save";
     this.skipBtn.style.display = "none";
     this.refreshSlotButtons();
@@ -550,6 +610,7 @@ export class ChamberStage {
   announceBattle(payload) {
     this.phase = "announced";
     this.savePanel.style.display = "none";
+    this.banner.style.display = "block";
     this.banner.textContent = `Battle Announced — Commander ${payload.commanderName} (Slot ${payload.slot})`;
     clearTimeout(this.closeTimerId);
     this.closeTimerId = setTimeout(() => {
@@ -579,36 +640,51 @@ export class ChamberStage {
   }
 
   renderStageFrame(now) {
-    const elapsed = (now - this.stageStart) / 1000;
+    // 0.0s  -> 1.8s  : Velvet curtain opens
+    // 1.4s  -> 4.6s  : Bow to audience right after curtain opens
+    // 4.6s  -> reel  : Silent-movie intertitle cards play before the march advances
+    // 4.6s  -> 18.5s : Long march into battle across the hall
+    // 13.5s -> 21.5s : Chessboard becomes visible down the hall as they approach
+    // 21.5s -> 24.0s : Gather into side groups
+    // 24.0s -> 27.0s : Tactical nods & farewell embraces
+    // 27.0s -> 33.5s : March onto the chessboard into default battle formation
+    const curtainDuration = 1.8;
+    const bowStartAt = 1.4;
+    const bowEndAt = 4.6;
+    const hallMarchEndAt = 18.5;
+    const boardAppearStart = 13.5;
+    const boardAppearEnd = 21.5;
+    const huddleEndAt = 24.0;
+    const nodEndAt = 27.0;
+    const marchEndAt = 33.5;
+    const totalDur = 34.5;
 
-    const curtainDuration = 3.0;
-    const allArrivedAt = 7.0;
-    const bowEndAt = 9.4;
-    const huddleEndAt = 11.8;
-    const nodEndAt = 13.4;
-    const marchEndAt = 18.0;
-    const totalDur = 18.8;
+    let elapsed = (now - this.stageStart) / 1000;
 
-    if (this.phase === "stage" && elapsed >= totalDur) {
-      this.showSavePrompt();
+    if (
+      this.phase === "stage" &&
+      !this.reelPlayedThisOpen &&
+      !this.reelPlaying &&
+      elapsed >= bowEndAt &&
+      this.silentReel &&
+      typeof this.silentReel.play === "function"
+    ) {
+      this.reelPlayedThisOpen = true;
+      this.reelPlaying = true;
+      this.pausedStageElapsed = bowEndAt;
+      elapsed = bowEndAt;
+
+      this.silentReel.play(() => {
+        this.reelPlaying = false;
+        this.stageStart = performance.now() - this.pausedStageElapsed * 1000;
+        this.syncRendererSize();
+      });
+    } else if (this.reelPlaying) {
+      elapsed = this.pausedStageElapsed;
     }
 
-    if (this.phase === "stage") {
-      if (elapsed < curtainDuration) {
-        this.banner.textContent = "Entering the Grand Chamber";
-      } else if (elapsed < allArrivedAt) {
-        this.banner.textContent = "Military March Into the Chamber";
-      } else if (elapsed < bowEndAt) {
-        this.banner.textContent = "Bowing Before the Audience";
-      } else if (elapsed < huddleEndAt) {
-        this.banner.textContent = "Advancing & Gathering in Formation";
-      } else if (elapsed < nodEndAt) {
-        this.banner.textContent = "Exchanging Tactical Nods";
-      } else if (elapsed < marchEndAt) {
-        this.banner.textContent = "Marching Across the Stone Board";
-      } else {
-        this.banner.textContent = "Default Battle Formation";
-      }
+    if (this.phase === "stage" && !this.reelPlaying && elapsed >= totalDur) {
+      this.showSavePrompt();
     }
 
     if (!this.sceneReady || !this.scene || !this.camera) {
@@ -617,90 +693,103 @@ export class ChamberStage {
 
     const curtainOpen =
       this.phase === "stage" ? Math.min(1, elapsed / curtainDuration) : 1;
-    const curtainShift = curtainOpen * 13.5;
+    const curtainShift = smoothstep(curtainOpen) * 16.5;
     if (this.leftCurtain && this.rightCurtain) {
-      this.leftCurtain.position.x = -7.8 - curtainShift;
-      this.rightCurtain.position.x = 7.8 + curtainShift;
+      this.leftCurtain.position.x = -9.8 - curtainShift;
+      this.rightCurtain.position.x = 9.8 + curtainShift;
       this.leftCurtain.visible = curtainOpen < 0.99;
       this.rightCurtain.visible = curtainOpen < 0.99;
     }
 
-    const entryProgress =
-      this.phase === "stage" ? smoothstep((elapsed - 1.2) / 8.2) : 1;
-    const boardGlideProgress =
+    const boardReveal =
+      this.phase === "stage"
+        ? smoothstep(
+            (elapsed - boardAppearStart) / (boardAppearEnd - boardAppearStart)
+          )
+        : 1;
+    setBoardVisibility(this.boardGroup, boardReveal);
+
+    const hallTravel =
       this.phase === "stage"
         ? smoothstep((elapsed - bowEndAt) / (marchEndAt - bowEndAt))
         : 1;
 
-    const camY = 6.2 - entryProgress * 1.4 + boardGlideProgress * 3.8;
-    const camZ = 22.5 - entryProgress * 6.5 - boardGlideProgress * 9.8;
-    const lookY = 1.4 - boardGlideProgress * 0.6;
-    const lookZ = -2.5 - boardGlideProgress * 2.2;
+    const camY = 6.5 - hallTravel * 0.4;
+    const camZ = 25.0 - hallTravel * 21.0;
+    const lookY = 1.6 - hallTravel * 0.6;
+    const lookZ = 2.0 - hallTravel * 22.0;
 
     this.camera.position.set(0, camY, camZ);
     this.camera.lookAt(0, lookY, lookZ);
 
-    const lockstepCadence = now * 0.0068;
-    const pulse = 0.65 + 0.35 * Math.sin(now * 0.007);
+    const marchingNow =
+      this.phase === "stage" &&
+      !this.reelPlaying &&
+      elapsed >= bowEndAt &&
+      (elapsed < hallMarchEndAt ||
+        (elapsed >= hallMarchEndAt && elapsed < huddleEndAt) ||
+        (elapsed >= nodEndAt && elapsed < marchEndAt));
+    const lockstepCadence = now * 0.0046;
 
     this.units.forEach((unit) => {
-      const { rig, idx, rankSlot, side, role } = unit;
+      const { rig, idx, rankSlot, side, hugsWithComrade, pairSign } = unit;
       const isWhite = side === "white";
-      const inwardSign = (rankSlot % 8) < 4 ? 1 : -1;
+      const inwardSign = rankSlot % 8 < 4 ? 1 : -1;
 
       let x = unit.presetX;
       let z = unit.presetZ;
       let facingY = isWhite ? -0.08 : Math.PI + 0.08;
       let bowForward = 0;
       let nodAngle = 0;
+      let hugLeanZ = 0;
+      let hugForward = 0;
       let marching = false;
-      let resolve = this.phase === "announced" ? 1 : 0.85;
 
       if (this.phase === "stage") {
-        const enterStart = 1.4 + idx * 0.06;
-        const enterEnd = 4.3 + idx * 0.06;
-
-        if (elapsed < enterStart) {
-          x = unit.startX;
-          z = unit.stageZ;
-          facingY = isWhite ? Math.PI * 0.45 : -Math.PI * 0.45;
-          resolve = 0;
-        } else if (elapsed < enterEnd) {
-          const p = (elapsed - enterStart) / (enterEnd - enterStart);
-          x = unit.startX + (unit.stageX - unit.startX) * p;
-          z = unit.stageZ;
-          facingY = isWhite ? Math.PI * 0.45 : -Math.PI * 0.45;
-          marching = true;
-          resolve = p * 0.25;
-        } else if (elapsed < allArrivedAt) {
-          x = unit.stageX;
-          z = unit.stageZ;
+        if (elapsed < bowEndAt) {
+          const bowProgress =
+            elapsed < bowStartAt
+              ? 0
+              : (elapsed - bowStartAt) / (bowEndAt - bowStartAt);
+          const bowCurve = Math.sin(
+            smoothstep(Math.min(1, bowProgress)) * Math.PI
+          );
+          bowForward = bowCurve * 0.62;
+          x = unit.bowX;
+          z = unit.bowZ + bowCurve * 0.45;
           facingY = 0;
-          resolve = 0.25;
-        } else if (elapsed < bowEndAt) {
-          const p = (elapsed - allArrivedAt) / (bowEndAt - allArrivedAt);
-          bowForward = Math.sin(Math.min(1, p * 1.15) * Math.PI) * 0.48;
-          x = unit.stageX;
-          z = unit.stageZ + bowForward * 0.5;
-          facingY = 0;
-          resolve = 0.3 + p * 0.2;
+          nodAngle = bowCurve * 0.28;
+        } else if (elapsed < hallMarchEndAt) {
+          const p = smoothstep(
+            (elapsed - bowEndAt) / (hallMarchEndAt - bowEndAt)
+          );
+          x = unit.bowX + (unit.hallMarchX - unit.bowX) * p;
+          z = unit.bowZ + (unit.hallMarchZ - unit.bowZ) * p;
+          facingY = isWhite ? -0.15 : Math.PI + 0.15;
+          marching = marchingNow && p < 0.99;
         } else if (elapsed < huddleEndAt) {
           const p = smoothstep(
-            (elapsed - bowEndAt) / (huddleEndAt - bowEndAt)
+            (elapsed - hallMarchEndAt) / (huddleEndAt - hallMarchEndAt)
           );
-          x = unit.stageX + (unit.huddleX - unit.stageX) * p;
-          z = unit.stageZ + (unit.huddleZ - unit.stageZ) * p;
+          x = unit.hallMarchX + (unit.huddleX - unit.hallMarchX) * p;
+          z = unit.hallMarchZ + (unit.huddleZ - unit.hallMarchZ) * p;
           facingY = inwardSign * 0.55;
-          marching = p < 0.99;
-          resolve = 0.5 + p * 0.15;
+          marching = marchingNow && p < 0.99;
         } else if (elapsed < nodEndAt) {
           const p = (elapsed - huddleEndAt) / (nodEndAt - huddleEndAt);
-          const nodWave = Math.sin(Math.min(1, p * 1.6) * Math.PI);
-          x = unit.huddleX;
-          z = unit.huddleZ;
-          facingY = inwardSign * 0.65;
+          const nodWave = Math.sin(Math.min(1, p * 1.5) * Math.PI);
+          const hugWave = hugsWithComrade
+            ? Math.sin(smoothstep(Math.min(1, p * 1.15)) * Math.PI)
+            : 0;
+
+          x = unit.huddleX + (hugsWithComrade ? pairSign * 0.28 * hugWave : 0);
+          z = unit.huddleZ + (hugsWithComrade ? 0.14 * hugWave : 0);
+          facingY = hugsWithComrade
+            ? pairSign * 0.65 * hugWave
+            : inwardSign * 0.65;
           nodAngle = nodWave * 0.34;
-          resolve = 0.65 + p * 0.1;
+          hugLeanZ = hugsWithComrade ? -pairSign * 0.22 * hugWave : 0;
+          hugForward = hugWave * 0.22;
         } else {
           const p = smoothstep(
             (elapsed - nodEndAt) / (marchEndAt - nodEndAt)
@@ -708,8 +797,7 @@ export class ChamberStage {
           x = unit.huddleX + (unit.presetX - unit.huddleX) * p;
           z = unit.huddleZ + (unit.presetZ - unit.huddleZ) * p;
           facingY = isWhite ? -0.08 : Math.PI + 0.08;
-          marching = p < 0.99;
-          resolve = 0.75 + p * 0.25;
+          marching = marchingNow && p < 0.99;
         }
       }
 
@@ -717,9 +805,10 @@ export class ChamberStage {
       rig.root.position.z = z;
       rig.root.rotation.y = facingY;
 
-      rig.pivot.rotation.x = bowForward;
+      rig.pivot.rotation.x = bowForward + hugForward;
+      rig.pivot.rotation.z = hugLeanZ;
       rig.pivot.position.y = marching
-        ? Math.abs(Math.sin(lockstepCadence + idx)) * 0.06
+        ? Math.abs(Math.sin(lockstepCadence + idx)) * 0.055
         : 0;
 
       if (rig.headGroup) {
@@ -727,24 +816,12 @@ export class ChamberStage {
       }
 
       if (rig.leftLeg && rig.rightLeg) {
-        const swing = marching ? Math.sin(lockstepCadence + idx) * 0.36 : 0;
+        const swing = marching ? Math.sin(lockstepCadence + idx) * 0.32 : 0;
         rig.leftLeg.rotation.x = swing;
         rig.rightLeg.rotation.x = -swing;
       }
 
-      if (role === "knight") {
-        const fireStrength = resolve * pulse;
-        if (rig.fireLight) {
-          rig.fireLight.intensity = fireStrength * 6.5;
-        }
-        if (rig.fireAura) {
-          rig.fireAura.material.opacity = fireStrength * 0.28;
-          rig.fireAura.rotation.y = now * 0.002;
-        }
-        if (rig.maneGlow) {
-          rig.maneGlow.material.emissiveIntensity = 0.25 + fireStrength * 1.6;
-        }
-      }
+      setUnitEyeGlow(rig, 0);
     });
 
     if (this.renderer && typeof this.renderer.render === "function") {
@@ -765,6 +842,9 @@ export class ChamberStage {
   destroy() {
     clearTimeout(this.closeTimerId);
     cancelAnimationFrame(this.rafId);
+    if (this.silentReel && typeof this.silentReel.destroy === "function") {
+      this.silentReel.destroy();
+    }
     if (typeof window !== "undefined") {
       window.removeEventListener("keydown", this.handleKeyDown);
       window.removeEventListener("resize", this.handleResize);

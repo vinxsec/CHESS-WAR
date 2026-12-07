@@ -1,11 +1,51 @@
-import "./style.css";
+import "./style.css"; // Update path if your CSS file has a different name
 import { ChamberStage } from "./chamber.stage.js";
+import { ChamberSilentReel } from "./silent.reel.js";
+import { ChamberAttackSequence } from "./chamber.attack.js";
 import { initChamber, resetBoardMatch } from "./main.js";
 
 const SAVE_SLOTS_KEY = "wizarding_chess_save_slots_v1";
-const SLOT_COUNT = 3;
 
-function readSaveSlots() {
+const mountEl = typeof document !== "undefined" ? document.body : null;
+const chamberStage = new ChamberStage(mountEl);
+const silentReel = chamberStage.silentReel || new ChamberSilentReel(mountEl);
+const attackSequence = new ChamberAttackSequence(mountEl);
+
+if (attackSequence && !attackSequence.silentReel) {
+  attackSequence.silentReel = silentReel;
+}
+
+function styleGothicButton(btn, isActive = false) {
+  if (!btn) return;
+  btn.style.background = isActive
+    ? "linear-gradient(180deg, #5e151c 0%, #26070a 100%)"
+    : "linear-gradient(180deg, #1a1411 0%, #0b0807 100%)";
+  btn.style.color = isActive ? "#fff1d0" : "#e5a33d";
+  btn.style.border = isActive
+    ? "1px solid #f0be65"
+    : "1px solid rgba(229, 163, 61, 0.55)";
+  btn.style.padding = "0.5rem 0.95rem";
+  btn.style.letterSpacing = "0.14em";
+  btn.style.textTransform = "uppercase";
+  btn.style.fontSize = "0.78rem";
+  btn.style.cursor = "pointer";
+  btn.style.boxShadow = isActive
+    ? "0 0 14px rgba(229, 163, 61, 0.28)"
+    : "0 4px 12px rgba(0, 0, 0, 0.65)";
+}
+
+function styleAllButtons() {
+  if (typeof document === "undefined") return;
+  document
+    .querySelectorAll(
+      ".chamber-stage-overlay button, .chamber-silent-reel button, .chamber-attack button, button.hunt-btn, .reset-btn"
+    )
+    .forEach((btn) => {
+      styleGothicButton(btn, btn.classList.contains("active"));
+    });
+}
+
+function readSavedSlots() {
   try {
     const raw = localStorage.getItem(SAVE_SLOTS_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
@@ -15,95 +55,83 @@ function readSaveSlots() {
   }
 }
 
-function writeSaveSlot(slot, commanderName) {
-  const safeSlot =
-    Number.isInteger(slot) && slot >= 1 && slot <= SLOT_COUNT ? slot : 1;
-  const cleanName = (commanderName || "").trim() || "Commander";
-  const slots = readSaveSlots();
-
-  slots[safeSlot] = {
-    slot: safeSlot,
-    commanderName: cleanName,
-    savedAt: new Date().toISOString(),
+export function triggerCaptureSequence(moveEvent, onComplete) {
+  const done = () => {
+    if (typeof onComplete === "function") {
+      onComplete();
+    }
+    styleAllButtons();
   };
 
-  try {
-    localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(slots));
-  } catch {
-    // Ignore storage quota or privacy mode errors
+  if (attackSequence && typeof attackSequence.playAttack === "function") {
+    attackSequence.playAttack(moveEvent, () => {
+      if (silentReel && typeof silentReel.playFallenSubplot === "function") {
+        silentReel.playFallenSubplot(moveEvent, done);
+        styleAllButtons();
+      } else {
+        done();
+      }
+    });
+    styleAllButtons();
+  } else if (silentReel && typeof silentReel.playFallenSubplot === "function") {
+    silentReel.playFallenSubplot(moveEvent, done);
+    styleAllButtons();
+  } else {
+    done();
   }
-
-  return slots[safeSlot];
 }
 
-function setGameLocked(locked, overlayEl) {
-  if (typeof document === "undefined") return;
-
-  const prevOverflow = document.body.dataset.prevOverflow;
-  if (locked) {
-    if (prevOverflow === undefined) {
-      document.body.dataset.prevOverflow = document.body.style.overflow || "";
-    }
-    document.body.style.overflow = "hidden";
-  } else if (prevOverflow !== undefined) {
-    document.body.style.overflow = prevOverflow;
-    delete document.body.dataset.prevOverflow;
-  }
-
-  Array.from(document.body.children).forEach((child) => {
-    if (child === overlayEl || child.tagName === "SCRIPT") return;
-    if ("inert" in child) {
-      child.inert = locked;
-    }
-    if (locked) {
-      child.setAttribute("aria-hidden", "true");
-    } else {
-      child.removeAttribute("aria-hidden");
-    }
+function bindResetButton() {
+  const resetBtn = document.getElementById("reset-btn");
+  if (!resetBtn || resetBtn.dataset.bound === "true") return;
+  resetBtn.dataset.bound = "true";
+  resetBtn.addEventListener("click", () => {
+    resetBoardMatch();
+    styleAllButtons();
   });
 }
 
-function openIntro(stage, defaultSlot = 1) {
-  const slots = readSaveSlots();
-  const initialSlot = slots[defaultSlot] ? defaultSlot : 1;
+function startChamberFlow() {
+  const slots = readSavedSlots();
+  const initialSlot = 1;
   const initialName = slots[initialSlot]?.commanderName || "";
 
-  setGameLocked(true, stage.overlay);
-
-  stage.open(
-    ({ commanderName, slot }) => {
-      const savedEntry = writeSaveSlot(slot, commanderName);
-      resetBoardMatch({
-        commanderName: savedEntry.commanderName,
-        slot: savedEntry.slot,
-      });
-      setGameLocked(false, stage.overlay);
-    },
-    { initialSlot, initialName, slots }
-  );
-}
-
-function boot() {
   initChamber();
+  bindResetButton();
 
-  if (typeof document === "undefined") return;
+  chamberStage.overlay?.addEventListener("click", () => {
+    requestAnimationFrame(styleAllButtons);
+  });
 
-  const stage = new ChamberStage(document.body);
-  const resetBtn = document.getElementById("reset-btn");
+  chamberStage.open(
+    (payload) => {
+      resetBoardMatch(payload || {});
+      bindResetButton();
+      styleAllButtons();
+    },
+    {
+      slots,
+      initialSlot,
+      initialName,
+    }
+  );
 
-  openIntro(stage, 1);
-
-  if (resetBtn) {
-    resetBtn.addEventListener("click", () => {
-      openIntro(stage, 1);
-    });
-  }
+  styleAllButtons();
 }
 
-if (typeof document !== "undefined") {
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot, { once: true });
-  } else {
-    boot();
+function cleanupChamberOverlays() {
+  chamberStage.destroy();
+  if (silentReel !== chamberStage.silentReel) {
+    silentReel.destroy();
   }
+  attackSequence.destroy();
 }
+
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  window.addEventListener("DOMContentLoaded", () => {
+    startChamberFlow();
+  });
+  window.addEventListener("pagehide", cleanupChamberOverlays);
+}
+
+export { chamberStage, silentReel, attackSequence, cleanupChamberOverlays };

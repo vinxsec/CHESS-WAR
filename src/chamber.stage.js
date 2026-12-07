@@ -1,452 +1,18 @@
+import {
+  ROSTER,
+  BOARD_TILE_SIZE,
+  createWarriorMesh,
+  createKnightOnWarhorseMesh,
+  buildChessboardGroup,
+  buildChamberPillarsGroup,
+} from "./chamber.meshes.js";
+
 const SAVE_SLOTS_KEY = "wizarding_chess_save_slots_v1";
 const SLOT_COUNT = 3;
 
-const SIDES = {
-  white: {
-    armorLit: "#e8decb",
-    armorMid: "#a89c88",
-    armorDark: "#4e473c",
-    clothLit: "#c94935",
-    clothDark: "#5e1910",
-    trim: "#e5a33d",
-    eyeGlow: "#ffe08a",
-    fireGlow: "#f59e35",
-    outline: "#16120e",
-  },
-  black: {
-    armorLit: "#574f55",
-    armorMid: "#262125",
-    armorDark: "#110e10",
-    clothLit: "#8f1f26",
-    clothDark: "#38080c",
-    trim: "#d43b3b",
-    eyeGlow: "#ff5454",
-    fireGlow: "#e03838",
-    outline: "#070506",
-  },
-};
-
-const ROSTER = [
-  { role: "vanguard", side: "black" },
-  { role: "knight", side: "black" },
-  { role: "mage", side: "black" },
-  { role: "queen", side: "black" },
-  { role: "king", side: "black" },
-  { role: "soldier", side: "black" },
-  { role: "soldier", side: "white" },
-  { role: "king", side: "white" },
-  { role: "queen", side: "white" },
-  { role: "mage", side: "white" },
-  { role: "knight", side: "white" },
-  { role: "vanguard", side: "white" },
-];
-
-function drawLimbSegment(ctx, fill, outline, x, y, angle, length, width) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.fillStyle = fill;
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(-width / 2, 0, width, length, width * 0.45);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawWarhorseAndKnight(
-  ctx,
-  pal,
-  x,
-  y,
-  scale,
-  dir,
-  marchPhase,
-  audienceBow,
-  resolveIntensity,
-  now
-) {
-  const pulse = 0.65 + 0.35 * Math.sin(now * 0.007);
-  const fire = resolveIntensity * pulse;
-
-  // Precision lockstep cadence
-  const hindSwing = Math.sin(marchPhase) * 0.22;
-  const foreSwing = Math.sin(marchPhase + Math.PI) * 0.22;
-  const stepLift = Math.abs(Math.sin(marchPhase)) * 2.5;
-
-  // Bowing toward the screen/audience: compress vertically & step slightly toward front of stage
-  const bowSquashY = 1 - audienceBow * 0.24;
-  const bowForwardY = audienceBow * 8;
-
-  ctx.save();
-  ctx.translate(x, y - stepLift + bowForwardY);
-  ctx.scale(scale * dir, scale * bowSquashY);
-
-  ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
-  ctx.beginPath();
-  ctx.ellipse(2, 5 + stepLift, 52, 8.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  if (fire > 0.02) {
-    ctx.save();
-    const glow = ctx.createRadialGradient(16, -54, 8, 16, -54, 78);
-    glow.addColorStop(0, pal.fireGlow);
-    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.globalAlpha = 0.25 * fire;
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(16, -54, 78, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  ctx.save();
-  ctx.rotate(-fire * 0.05);
-
-  const capeGrad = ctx.createLinearGradient(-44, -95, -6, -35);
-  capeGrad.addColorStop(0, pal.clothLit);
-  capeGrad.addColorStop(1, pal.clothDark);
-  ctx.fillStyle = capeGrad;
-  ctx.strokeStyle = pal.outline;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-6, -86);
-  ctx.quadraticCurveTo(-38, -76 - fire * 6, -48, -38);
-  ctx.lineTo(-18, -40);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  drawLimbSegment(ctx, pal.armorDark, pal.outline, -24, -30, hindSwing, 30, 8);
-  drawLimbSegment(ctx, pal.armorDark, pal.outline, 18, -30, foreSwing, 30, 8);
-
-  const horseGrad = ctx.createLinearGradient(-34, -76, 46, -24);
-  horseGrad.addColorStop(0, pal.armorLit);
-  horseGrad.addColorStop(0.5, pal.armorMid);
-  horseGrad.addColorStop(1, pal.armorDark);
-
-  ctx.fillStyle = horseGrad;
-  ctx.strokeStyle = pal.outline;
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(-30, -30);
-  ctx.quadraticCurveTo(-32, -52, -12, -54);
-  ctx.lineTo(14, -52);
-  ctx.quadraticCurveTo(26, -78, 44, -82 - fire * 5);
-  ctx.lineTo(54, -70 - fire * 3);
-  ctx.lineTo(46, -60);
-  ctx.lineTo(31, -61);
-  ctx.lineTo(26, -30);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.save();
-  ctx.strokeStyle = fire > 0.05 ? pal.fireGlow : pal.trim;
-  ctx.lineWidth = 2.5 + fire * 1.6;
-  if (fire > 0.05) {
-    ctx.shadowColor = pal.fireGlow;
-    ctx.shadowBlur = 12 * fire;
-  }
-  ctx.beginPath();
-  ctx.moveTo(16, -54);
-  ctx.quadraticCurveTo(28, -75, 43, -82 - fire * 5);
-  ctx.stroke();
-  ctx.restore();
-
-  drawLimbSegment(ctx, pal.armorMid, pal.outline, -20, -30, -hindSwing, 30, 8.5);
-  drawLimbSegment(ctx, pal.armorLit, pal.outline, 14, -30, -foreSwing, 30, 8.5);
-
-  const knightGrad = ctx.createLinearGradient(-12, -98, 16, -50);
-  knightGrad.addColorStop(0, pal.armorLit);
-  knightGrad.addColorStop(1, pal.armorMid);
-
-  ctx.fillStyle = knightGrad;
-  ctx.strokeStyle = pal.outline;
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(-10, -52);
-  ctx.lineTo(-14, -82);
-  ctx.lineTo(14, -82);
-  ctx.lineTo(10, -52);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(1, -92, 10, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.save();
-  ctx.fillStyle = pal.eyeGlow;
-  ctx.shadowColor = pal.eyeGlow;
-  ctx.shadowBlur = 7 + 11 * fire;
-  ctx.globalAlpha = 0.5 + 0.5 * fire;
-  ctx.beginPath();
-  ctx.ellipse(5.5, -92, 4.5, 1.8, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.strokeStyle = pal.trim;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(10, -66);
-  ctx.lineTo(44, -98 - fire * 4);
-  ctx.stroke();
-
-  ctx.restore();
-  ctx.restore();
-}
-
-function drawHumanWarrior(
-  ctx,
-  role,
-  pal,
-  x,
-  y,
-  scale,
-  dir,
-  marchPhase,
-  audienceBow,
-  resolveIntensity,
-  now
-) {
-  // Precision lockstep leg cadence
-  const legA = Math.sin(marchPhase) * 0.28;
-  const legB = Math.sin(marchPhase + Math.PI) * 0.28;
-  const stepLift = Math.abs(Math.sin(marchPhase)) * 2.5;
-  const pulse = 0.7 + 0.3 * Math.sin(now * 0.006);
-
-  // Audience bow: turn/broaden toward front & incline vertically toward the viewer
-  const bowSquashY = 1 - audienceBow * 0.26;
-  const bowForwardY = audienceBow * 8;
-  const bowBroadenX = 1 + audienceBow * 0.14;
-
-  const heightByRole = {
-    soldier: 78,
-    vanguard: 92,
-    mage: 94,
-    queen: 98,
-    king: 104,
-  };
-  const totalH = heightByRole[role] || 86;
-
-  ctx.save();
-  ctx.translate(x, y - stepLift + bowForwardY);
-  ctx.scale(scale * dir * bowBroadenX, scale * bowSquashY);
-
-  ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
-  ctx.beginPath();
-  ctx.ellipse(0, 4 + stepLift, 24, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  const cloakGrad = ctx.createLinearGradient(-22, -totalH * 0.78, 12, -12);
-  cloakGrad.addColorStop(0, pal.clothLit);
-  cloakGrad.addColorStop(1, pal.clothDark);
-  ctx.fillStyle = cloakGrad;
-  ctx.strokeStyle = pal.outline;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-6, -totalH * 0.74);
-  ctx.quadraticCurveTo(-28, -totalH * 0.45, -24, -12);
-  ctx.lineTo(10, -12);
-  ctx.quadraticCurveTo(12, -totalH * 0.45, 6, -totalH * 0.74);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  drawLimbSegment(ctx, pal.armorDark, pal.outline, -6, -36, legB, 34, 8);
-  drawLimbSegment(ctx, pal.armorMid, pal.outline, 6, -36, legA, 34, 8.5);
-
-  const torsoGrad = ctx.createLinearGradient(-18, -totalH * 0.42, 18, 0);
-  torsoGrad.addColorStop(0, pal.armorLit);
-  torsoGrad.addColorStop(0.55, pal.armorMid);
-  torsoGrad.addColorStop(1, pal.armorDark);
-
-  ctx.fillStyle = torsoGrad;
-  ctx.strokeStyle = pal.outline;
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(-11, -38);
-  ctx.lineTo(-17, -72);
-  ctx.lineTo(17, -72);
-  ctx.lineTo(11, -38);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = torsoGrad;
-  ctx.beginPath();
-  ctx.ellipse(-16, -69, 7.5, 5.5, -0.2, 0, Math.PI * 2);
-  ctx.ellipse(16, -69, 7.5, 5.5, 0.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.strokeStyle = pal.trim;
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  if (role === "mage") {
-    ctx.moveTo(15, -52);
-    ctx.lineTo(18, -92);
-    ctx.stroke();
-    ctx.fillStyle = pal.eyeGlow;
-    ctx.beginPath();
-    ctx.arc(18, -95, 4 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (role === "vanguard" || role === "soldier") {
-    ctx.moveTo(15, -56);
-    ctx.lineTo(26, -88);
-    ctx.stroke();
-  }
-
-  // Head dips forward toward the screen during the bow
-  const headDropY = audienceBow * 7;
-  ctx.save();
-  ctx.translate(0, -81 + headDropY);
-
-  ctx.fillStyle = torsoGrad;
-  ctx.strokeStyle = pal.outline;
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = pal.eyeGlow;
-  ctx.globalAlpha = 0.35 + 0.45 * resolveIntensity;
-  ctx.fillRect(3, -1.5, 4.5, 2);
-  ctx.globalAlpha = 1;
-
-  if (role === "queen") {
-    ctx.fillStyle = pal.trim;
-    ctx.beginPath();
-    ctx.moveTo(-8, -8);
-    ctx.lineTo(-10, -18);
-    ctx.lineTo(-3, -12);
-    ctx.lineTo(0, -21);
-    ctx.lineTo(3, -12);
-    ctx.lineTo(10, -18);
-    ctx.lineTo(8, -8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (role === "king") {
-    ctx.fillStyle = pal.trim;
-    ctx.fillRect(-9, -15, 18, 5);
-    ctx.strokeRect(-9, -15, 18, 5);
-    ctx.fillRect(-1.8, -22, 3.6, 7);
-    ctx.fillRect(-5, -19.5, 10, 2.5);
-  }
-
-  ctx.restore();
-  ctx.restore();
-}
-
-function drawPerspectiveFloorBoard(ctx, cx, floorY, width, depth, reveal) {
-  if (reveal <= 0.01) return;
-
-  ctx.save();
-  ctx.globalAlpha = Math.min(1, reveal);
-
-  const cols = 8;
-  const rows = 8;
-  const topW = width * 0.54;
-  const botW = width * 0.84;
-  const topY = floorY - depth * (0.35 + reveal * 0.65);
-  const botY = floorY + 14;
-
-  for (let r = 0; r < rows; r++) {
-    const t0 = r / rows;
-    const t1 = (r + 1) / rows;
-    const y0 = topY + (botY - topY) * t0;
-    const y1 = topY + (botY - topY) * t1;
-    const w0 = topW + (botW - topW) * t0;
-    const w1 = topW + (botW - topW) * t1;
-
-    for (let c = 0; c < cols; c++) {
-      const s0 = c / cols;
-      const s1 = (c + 1) / cols;
-
-      const x00 = cx - w0 / 2 + w0 * s0;
-      const x10 = cx - w0 / 2 + w0 * s1;
-      const x11 = cx - w1 / 2 + w1 * s1;
-      const x01 = cx - w1 / 2 + w1 * s0;
-
-      const isLight = (r + c) % 2 === 1;
-      ctx.fillStyle = isLight
-        ? "rgba(182, 168, 144, 0.22)"
-        : "rgba(28, 24, 22, 0.45)";
-      ctx.beginPath();
-      ctx.moveTo(x00, y0);
-      ctx.lineTo(x10, y0);
-      ctx.lineTo(x11, y1);
-      ctx.lineTo(x01, y1);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = "rgba(229, 163, 61, 0.16)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-  }
-
-  ctx.restore();
-}
-
-function drawVelvetCurtains(ctx, width, height, openProgress) {
-  const eased =
-    openProgress < 0.5
-      ? 2 * openProgress * openProgress
-      : 1 - Math.pow(-2 * openProgress + 2, 2) / 2;
-
-  const halfW = width * 0.52;
-  const pull = halfW * eased;
-  const folds = 9;
-
-  for (const side of [-1, 1]) {
-    const baseX = side === -1 ? -pull : width + pull;
-    ctx.save();
-
-    const grad = ctx.createLinearGradient(
-      side === -1 ? baseX : baseX - halfW,
-      0,
-      side === -1 ? baseX + halfW : baseX,
-      0
-    );
-    grad.addColorStop(0, "#240609");
-    grad.addColorStop(0.5, "#691019");
-    grad.addColorStop(1, "#38080d");
-
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    if (side === -1) {
-      ctx.moveTo(0, 0);
-      ctx.lineTo(baseX + halfW, 0);
-      for (let i = 0; i <= folds; i++) {
-        const y = (height / folds) * i;
-        ctx.lineTo(baseX + halfW + (i % 2 === 0 ? -12 : 6), y);
-      }
-      ctx.lineTo(0, height);
-    } else {
-      ctx.moveTo(width, 0);
-      ctx.lineTo(baseX - halfW, 0);
-      for (let i = 0; i <= folds; i++) {
-        const y = (height / folds) * i;
-        ctx.lineTo(baseX - halfW + (i % 2 === 0 ? 12 : -6), y);
-      }
-      ctx.lineTo(width, height);
-    }
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = "rgba(229, 163, 61, 0.58)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.restore();
-  }
+function smoothstep(t) {
+  const clamped = Math.max(0, Math.min(1, t));
+  return clamped * clamped * (3 - 2 * clamped);
 }
 
 export class ChamberStage {
@@ -456,11 +22,203 @@ export class ChamberStage {
     this.closeTimerId = null;
     this.selectedSlot = 1;
     this.onComplete = null;
+    this.sceneReady = false;
+    this.units = [];
+    this.renderer = {
+      domElement: null,
+      setPixelRatio() {},
+      setSize() {},
+      render() {},
+      dispose() {},
+    };
+
     this.buildDom();
-    this.bindKeyEvents();
+    this.bindEvents();
   }
 
-  bindKeyEvents() {
+  async initThreeScene() {
+    if (this.sceneReady) return;
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      return;
+    }
+
+    try {
+      const [THREE, { GLTFLoader }] = await Promise.all([
+        import("three"),
+        import("three/examples/jsm/loaders/GLTFLoader.js"),
+      ]);
+
+      this.THREE = THREE;
+      this.loader = new GLTFLoader();
+
+      this.scene = new THREE.Scene();
+      this.scene.background = new THREE.Color(0x090706);
+      this.scene.fog = new THREE.FogExp2(0x090706, 0.022);
+
+      this.camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 120);
+      this.camera.position.set(0, 6.2, 22.5);
+      this.camera.lookAt(0, 1.4, -2.5);
+
+      try {
+        this.renderer = new THREE.WebGLRenderer({ antialias: true });
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.stageViewport.appendChild(this.renderer.domElement);
+      } catch {
+        this.renderer = {
+          domElement: null,
+          setPixelRatio() {},
+          setSize() {},
+          render() {},
+          dispose() {},
+        };
+      }
+
+      const ambient = new THREE.AmbientLight(0x5c4b3b, 1.3);
+      this.scene.add(ambient);
+
+      const keySpot = new THREE.SpotLight(
+        0xffdfa8,
+        55,
+        65,
+        Math.PI * 0.38,
+        0.55,
+        1.1
+      );
+      keySpot.position.set(0, 16.5, 9.0);
+      keySpot.castShadow = true;
+      this.scene.add(keySpot);
+
+      const boardLight = new THREE.PointLight(0xe5a33d, 22, 34);
+      boardLight.position.set(0, 7.5, -4.5);
+      this.scene.add(boardLight);
+
+      const rimLight = new THREE.DirectionalLight(0xb84339, 1.8);
+      rimLight.position.set(-12, 8, -10);
+      this.scene.add(rimLight);
+
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(70, 64),
+        new THREE.MeshStandardMaterial({
+          color: 0x171311,
+          roughness: 0.8,
+          metalness: 0.15,
+        })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      this.scene.add(floor);
+
+      this.pillarsGroup = buildChamberPillarsGroup(THREE);
+      this.scene.add(this.pillarsGroup);
+
+      const boardCenterZ = -4.5;
+      this.boardGroup = buildChessboardGroup(THREE);
+      this.boardGroup.position.set(0, 0.04, boardCenterZ);
+      this.scene.add(this.boardGroup);
+
+      const curtainMat = new THREE.MeshStandardMaterial({
+        color: 0x660f18,
+        roughness: 0.85,
+        metalness: 0.05,
+      });
+      const curtainGeo = new THREE.BoxGeometry(16, 13, 0.45);
+      this.leftCurtain = new THREE.Mesh(curtainGeo, curtainMat);
+      this.leftCurtain.position.set(-7.8, 6.2, 8.5);
+      this.rightCurtain = new THREE.Mesh(curtainGeo, curtainMat);
+      this.rightCurtain.position.set(7.8, 6.2, 8.5);
+      this.scene.add(this.leftCurtain, this.rightCurtain);
+
+      const fileCoords = [-3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5].map(
+        (f) => f * BOARD_TILE_SIZE
+      );
+      let whiteIdx = 0;
+      let blackIdx = 0;
+
+      this.units = ROSTER.map((entry, idx) => {
+        const rig =
+          entry.role === "knight"
+            ? createKnightOnWarhorseMesh(THREE, entry.side)
+            : createWarriorMesh(THREE, entry.role, entry.side);
+
+        const isWhite = entry.side === "white";
+        const rankSlot = isWhite ? whiteIdx++ : blackIdx++;
+        const fileIdx = rankSlot % 8;
+        const rowInSide = Math.floor(rankSlot / 8);
+
+        const stageX = (fileIdx - 3.5) * 2.15;
+        const stageZ = isWhite
+          ? 6.4 - rowInSide * 1.5
+          : 4.4 - rowInSide * 1.5;
+
+        const startX = isWhite ? -24 - rowInSide * 2.2 : 24 + rowInSide * 2.2;
+
+        const sideCenterX = isWhite ? -3.6 : 3.6;
+        const huddleOffset = ((rankSlot % 4) - 1.5) * 1.1;
+        const huddleDepth = (Math.floor(rankSlot / 4) - 1.5) * 1.05;
+        const huddleX = sideCenterX + huddleOffset;
+        const huddleZ = (isWhite ? 3.0 : -1.4) + huddleDepth;
+
+        const presetX = fileCoords[fileIdx];
+        const boardRankOffset = isWhite
+          ? rowInSide === 0
+            ? 1.5
+            : 2.5
+          : rowInSide === 0
+            ? -2.5
+            : -1.5;
+        const presetZ = boardCenterZ + boardRankOffset * BOARD_TILE_SIZE;
+
+        rig.root.position.set(startX, 0, stageZ);
+        rig.root.rotation.y = isWhite ? Math.PI * 0.45 : -Math.PI * 0.45;
+        this.scene.add(rig.root);
+
+        return {
+          ...entry,
+          idx,
+          rankSlot,
+          rig,
+          stageX,
+          stageZ,
+          startX,
+          huddleX,
+          huddleZ,
+          presetX,
+          presetZ,
+        };
+      });
+
+      this.sceneReady = true;
+      this.syncRendererSize();
+    } catch {
+      this.sceneReady = false;
+    }
+  }
+
+  loadCustomGlb(url, onLoaded) {
+    if (!url) return;
+    const runLoad = () => {
+      if (!this.loader) return;
+      this.loader.load(
+        url,
+        (gltf) => {
+          if (typeof onLoaded === "function") {
+            onLoaded(gltf.scene);
+          }
+        },
+        undefined,
+        () => {}
+      );
+    };
+
+    if (this.sceneReady) {
+      runLoad();
+    } else {
+      this.initThreeScene().then(runLoad);
+    }
+  }
+
+  bindEvents() {
     this.handleKeyDown = (event) => {
       if (event.key !== "Enter") return;
       if (this.overlay.style.display === "none") return;
@@ -474,8 +232,13 @@ export class ChamberStage {
       }
     };
 
+    this.handleResize = () => {
+      this.syncRendererSize();
+    };
+
     if (typeof window !== "undefined") {
       window.addEventListener("keydown", this.handleKeyDown);
+      window.addEventListener("resize", this.handleResize);
     }
   }
 
@@ -589,14 +352,16 @@ export class ChamberStage {
       z-index: 2;
     `;
 
-    this.canvas = document.createElement("canvas");
-    this.canvas.style.cssText = `
+    this.stageViewport = document.createElement("div");
+    this.stageViewport.style.cssText = `
       display: none;
-      width: min(1120px, 96vw);
-      height: min(490px, 58vh);
+      width: min(1140px, 96vw);
+      height: min(500px, 58vh);
+      position: relative;
       z-index: 2;
+      border: 1px solid rgba(229, 163, 61, 0.22);
+      background: #090706;
     `;
-    this.ctx = this.canvas.getContext("2d");
 
     this.controls = document.createElement("div");
     this.controls.style.cssText = `
@@ -690,17 +455,29 @@ export class ChamberStage {
 
     this.savePanel.append(slotRow, this.nameForm);
     this.controls.append(this.skipBtn, this.savePanel);
-    this.overlay.append(this.titleScreen, this.banner, this.canvas, this.controls);
+    this.overlay.append(
+      this.titleScreen,
+      this.banner,
+      this.stageViewport,
+      this.controls
+    );
     this.mountEl.appendChild(this.overlay);
   }
 
-  resizeCanvas() {
-    const rect = this.canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-    this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return { width: rect.width, height: rect.height };
+  syncRendererSize() {
+    if (
+      !this.camera ||
+      !this.renderer ||
+      typeof this.renderer.setSize !== "function"
+    ) {
+      return;
+    }
+    const rect = this.stageViewport.getBoundingClientRect();
+    const w = Math.max(1, Math.floor(rect.width));
+    const h = Math.max(1, Math.floor(rect.height));
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h, false);
   }
 
   open(onComplete, options = {}) {
@@ -722,9 +499,11 @@ export class ChamberStage {
     this.overlay.setAttribute("aria-hidden", "false");
     this.titleScreen.style.display = "none";
     this.banner.style.display = "none";
-    this.canvas.style.display = "none";
+    this.stageViewport.style.display = "none";
     this.skipBtn.style.display = "none";
     this.savePanel.style.display = "none";
+
+    this.initThreeScene();
 
     cancelAnimationFrame(this.rafId);
     const tick = (now) => {
@@ -746,11 +525,17 @@ export class ChamberStage {
     this.phase = "stage";
     this.stageStart = performance.now();
     this.titleScreen.style.display = "none";
-    this.overlay.style.background = "#090807";
+    this.overlay.style.background = "#070605";
     this.banner.style.display = "block";
-    this.banner.textContent = "The Velvet Curtain Opens";
-    this.canvas.style.display = "block";
+    this.banner.textContent = "Entering the Grand Chamber";
+    this.stageViewport.style.display = "block";
     this.skipBtn.style.display = "inline-block";
+
+    if (!this.sceneReady) {
+      this.initThreeScene().then(() => this.syncRendererSize());
+    } else {
+      this.syncRendererSize();
+    }
   }
 
   showSavePrompt() {
@@ -794,141 +579,176 @@ export class ChamberStage {
   }
 
   renderStageFrame(now) {
-    const { width, height } = this.resizeCanvas();
-    const ctx = this.ctx;
-
-    ctx.fillStyle = "#0b0908";
-    ctx.fillRect(0, 0, width, height);
-
-    const floorY = height * 0.78;
     const elapsed = (now - this.stageStart) / 1000;
 
-    // 1. Velvet curtain pulls open
-    const curtainOpen = Math.min(1, elapsed / 2.4);
-
-    // 2. Perspective board reveals as ranks march from stage bow into preset battle positions
-    const boardReveal =
-      this.phase === "stage"
-        ? Math.min(1, Math.max(0, (elapsed - 9.2) / 3.8))
-        : 1;
-
-    drawPerspectiveFloorBoard(
-      ctx,
-      width * 0.5,
-      floorY,
-      width * 0.86,
-      height * 0.26,
-      boardReveal
-    );
-
-    const count = ROSTER.length;
-    const margin = 64;
-    const span = Math.max(160, width - margin * 2);
-    const step = span / Math.max(1, count - 1);
-    const scale = Math.max(0.68, Math.min(1.12, width / 980));
-
-    // Synchronized precision military march cadence (shared clock across all ranks)
-    const allArrivedAt = 6.8;
-    const bowEndAt = 9.2;
-    const totalDur = 13.4;
-    const lockstepCadence = now * 0.0055;
+    const curtainDuration = 3.0;
+    const allArrivedAt = 7.0;
+    const bowEndAt = 9.4;
+    const huddleEndAt = 11.8;
+    const nodEndAt = 13.4;
+    const marchEndAt = 18.0;
+    const totalDur = 18.8;
 
     if (this.phase === "stage" && elapsed >= totalDur) {
       this.showSavePrompt();
     }
 
     if (this.phase === "stage") {
-      if (elapsed < 2.4) {
-        this.banner.textContent = "The Velvet Curtain Opens";
+      if (elapsed < curtainDuration) {
+        this.banner.textContent = "Entering the Grand Chamber";
       } else if (elapsed < allArrivedAt) {
-        this.banner.textContent = "Marching in Formation Onto the Stage";
+        this.banner.textContent = "Military March Into the Chamber";
       } else if (elapsed < bowEndAt) {
         this.banner.textContent = "Bowing Before the Audience";
+      } else if (elapsed < huddleEndAt) {
+        this.banner.textContent = "Advancing & Gathering in Formation";
+      } else if (elapsed < nodEndAt) {
+        this.banner.textContent = "Exchanging Tactical Nods";
+      } else if (elapsed < marchEndAt) {
+        this.banner.textContent = "Marching Across the Stone Board";
       } else {
-        this.banner.textContent = "Marching to Default Battle Positions";
+        this.banner.textContent = "Default Battle Formation";
       }
     }
 
-    ROSTER.forEach((unit, idx) => {
-      const stageX = margin + idx * step;
-      const startX = unit.side === "white" ? -95 : width + 95;
-      const presetOffsetX = ((idx % 6) - 2.5) * 14;
-      const presetY = floorY - 26 + (idx % 2) * 14;
+    if (!this.sceneReady || !this.scene || !this.camera) {
+      return;
+    }
 
-      let x = stageX;
-      let y = floorY;
-      let audienceBow = 0;
-      let marchPhase = 0;
-      let resolveIntensity = 0;
+    const curtainOpen =
+      this.phase === "stage" ? Math.min(1, elapsed / curtainDuration) : 1;
+    const curtainShift = curtainOpen * 13.5;
+    if (this.leftCurtain && this.rightCurtain) {
+      this.leftCurtain.position.x = -7.8 - curtainShift;
+      this.rightCurtain.position.x = 7.8 + curtainShift;
+      this.leftCurtain.visible = curtainOpen < 0.99;
+      this.rightCurtain.visible = curtainOpen < 0.99;
+    }
+
+    const entryProgress =
+      this.phase === "stage" ? smoothstep((elapsed - 1.2) / 8.2) : 1;
+    const boardGlideProgress =
+      this.phase === "stage"
+        ? smoothstep((elapsed - bowEndAt) / (marchEndAt - bowEndAt))
+        : 1;
+
+    const camY = 6.2 - entryProgress * 1.4 + boardGlideProgress * 3.8;
+    const camZ = 22.5 - entryProgress * 6.5 - boardGlideProgress * 9.8;
+    const lookY = 1.4 - boardGlideProgress * 0.6;
+    const lookZ = -2.5 - boardGlideProgress * 2.2;
+
+    this.camera.position.set(0, camY, camZ);
+    this.camera.lookAt(0, lookY, lookZ);
+
+    const lockstepCadence = now * 0.0068;
+    const pulse = 0.65 + 0.35 * Math.sin(now * 0.007);
+
+    this.units.forEach((unit) => {
+      const { rig, idx, rankSlot, side, role } = unit;
+      const isWhite = side === "white";
+      const inwardSign = (rankSlot % 8) < 4 ? 1 : -1;
+
+      let x = unit.presetX;
+      let z = unit.presetZ;
+      let facingY = isWhite ? -0.08 : Math.PI + 0.08;
+      let bowForward = 0;
+      let nodAngle = 0;
+      let marching = false;
+      let resolve = this.phase === "announced" ? 1 : 0.85;
 
       if (this.phase === "stage") {
-        const entryStart = 2.0 + idx * 0.14;
-        const entryEnd = 4.6 + idx * 0.16;
+        const enterStart = 1.4 + idx * 0.06;
+        const enterEnd = 4.3 + idx * 0.06;
 
-        if (elapsed < entryStart) {
-          x = startX;
-        } else if (elapsed < entryEnd) {
-          const p = Math.max(0, (elapsed - entryStart) / (entryEnd - entryStart));
-          x = startX + (stageX - startX) * p;
-          marchPhase = lockstepCadence;
+        if (elapsed < enterStart) {
+          x = unit.startX;
+          z = unit.stageZ;
+          facingY = isWhite ? Math.PI * 0.45 : -Math.PI * 0.45;
+          resolve = 0;
+        } else if (elapsed < enterEnd) {
+          const p = (elapsed - enterStart) / (enterEnd - enterStart);
+          x = unit.startX + (unit.stageX - unit.startX) * p;
+          z = unit.stageZ;
+          facingY = isWhite ? Math.PI * 0.45 : -Math.PI * 0.45;
+          marching = true;
+          resolve = p * 0.25;
         } else if (elapsed < allArrivedAt) {
-          // Hold at exact precision mark until all ranks have arrived
-          x = stageX;
+          x = unit.stageX;
+          z = unit.stageZ;
+          facingY = 0;
+          resolve = 0.25;
         } else if (elapsed < bowEndAt) {
-          // Bow toward the screen/audience once all have arrived
           const p = (elapsed - allArrivedAt) / (bowEndAt - allArrivedAt);
-          audienceBow = Math.sin(Math.min(1, p * 1.15) * Math.PI);
-          x = stageX;
-          resolveIntensity = p * 0.35;
+          bowForward = Math.sin(Math.min(1, p * 1.15) * Math.PI) * 0.48;
+          x = unit.stageX;
+          z = unit.stageZ + bowForward * 0.5;
+          facingY = 0;
+          resolve = 0.3 + p * 0.2;
+        } else if (elapsed < huddleEndAt) {
+          const p = smoothstep(
+            (elapsed - bowEndAt) / (huddleEndAt - bowEndAt)
+          );
+          x = unit.stageX + (unit.huddleX - unit.stageX) * p;
+          z = unit.stageZ + (unit.huddleZ - unit.stageZ) * p;
+          facingY = inwardSign * 0.55;
+          marching = p < 0.99;
+          resolve = 0.5 + p * 0.15;
+        } else if (elapsed < nodEndAt) {
+          const p = (elapsed - huddleEndAt) / (nodEndAt - huddleEndAt);
+          const nodWave = Math.sin(Math.min(1, p * 1.6) * Math.PI);
+          x = unit.huddleX;
+          z = unit.huddleZ;
+          facingY = inwardSign * 0.65;
+          nodAngle = nodWave * 0.34;
+          resolve = 0.65 + p * 0.1;
         } else {
-          // Precision march to default preset battle positions
-          const p = Math.min(1, (elapsed - bowEndAt) / (totalDur - bowEndAt));
-          x = stageX + presetOffsetX * p;
-          y = floorY + (presetY - floorY) * p;
-          marchPhase = lockstepCadence;
-          resolveIntensity = 0.35 + p * 0.65;
+          const p = smoothstep(
+            (elapsed - nodEndAt) / (marchEndAt - nodEndAt)
+          );
+          x = unit.huddleX + (unit.presetX - unit.huddleX) * p;
+          z = unit.huddleZ + (unit.presetZ - unit.huddleZ) * p;
+          facingY = isWhite ? -0.08 : Math.PI + 0.08;
+          marching = p < 0.99;
+          resolve = 0.75 + p * 0.25;
         }
-      } else {
-        x = stageX + presetOffsetX;
-        y = presetY;
-        resolveIntensity = this.phase === "announced" ? 1 : 0.85;
       }
 
-      const pal = SIDES[unit.side] || SIDES.white;
-      const dir = unit.side === "white" ? 1 : -1;
+      rig.root.position.x = x;
+      rig.root.position.z = z;
+      rig.root.rotation.y = facingY;
 
-      if (unit.role === "knight") {
-        drawWarhorseAndKnight(
-          ctx,
-          pal,
-          x,
-          y,
-          scale,
-          dir,
-          marchPhase,
-          audienceBow,
-          resolveIntensity,
-          now
-        );
-      } else {
-        drawHumanWarrior(
-          ctx,
-          unit.role,
-          pal,
-          x,
-          y,
-          scale,
-          dir,
-          marchPhase,
-          audienceBow,
-          resolveIntensity,
-          now
-        );
+      rig.pivot.rotation.x = bowForward;
+      rig.pivot.position.y = marching
+        ? Math.abs(Math.sin(lockstepCadence + idx)) * 0.06
+        : 0;
+
+      if (rig.headGroup) {
+        rig.headGroup.rotation.x = nodAngle;
+      }
+
+      if (rig.leftLeg && rig.rightLeg) {
+        const swing = marching ? Math.sin(lockstepCadence + idx) * 0.36 : 0;
+        rig.leftLeg.rotation.x = swing;
+        rig.rightLeg.rotation.x = -swing;
+      }
+
+      if (role === "knight") {
+        const fireStrength = resolve * pulse;
+        if (rig.fireLight) {
+          rig.fireLight.intensity = fireStrength * 6.5;
+        }
+        if (rig.fireAura) {
+          rig.fireAura.material.opacity = fireStrength * 0.28;
+          rig.fireAura.rotation.y = now * 0.002;
+        }
+        if (rig.maneGlow) {
+          rig.maneGlow.material.emissiveIntensity = 0.25 + fireStrength * 1.6;
+        }
       }
     });
 
-    if (curtainOpen < 1) {
-      drawVelvetCurtains(ctx, width, height, curtainOpen);
+    if (this.renderer && typeof this.renderer.render === "function") {
+      this.renderer.render(this.scene, this.camera);
     }
   }
 
@@ -945,8 +765,12 @@ export class ChamberStage {
   destroy() {
     clearTimeout(this.closeTimerId);
     cancelAnimationFrame(this.rafId);
-    if (typeof window !== "undefined" && this.handleKeyDown) {
+    if (typeof window !== "undefined") {
       window.removeEventListener("keydown", this.handleKeyDown);
+      window.removeEventListener("resize", this.handleResize);
+    }
+    if (this.renderer && typeof this.renderer.dispose === "function") {
+      this.renderer.dispose();
     }
     this.overlay.remove();
   }

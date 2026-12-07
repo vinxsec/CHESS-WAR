@@ -13,7 +13,9 @@ export class WizardMatch {
 
     createStandardArmy("white", this.board);
     createStandardArmy("black", this.board);
-    this.battleLog.push("The stone pieces take their positions. White commands the opening move.");
+    this.battleLog.push(
+      "The stone pieces take their positions. White commands the opening move."
+    );
   }
 
   getLegalMoves(from) {
@@ -51,7 +53,13 @@ export class WizardMatch {
       return { ok: false, reason: `The ${piece.label} cannot make that move.` };
     }
 
-    const result = this.board.movePiece(from, to);
+    const moverSnapshot = { type: piece.type, side: piece.side, label: piece.label };
+    const boardResult = this.board.movePiece(from, to);
+    const result = {
+      ...boardResult,
+      mover: moverSnapshot,
+    };
+
     const entry = piece.describeMove(from, to, result.captured);
     this.battleLog.push(entry);
 
@@ -63,12 +71,12 @@ export class WizardMatch {
         this.winner = piece.side;
         const victoryNote = `${piece.side.toUpperCase()} claims victory as the ${result.captured.label} shatters across the stone floor!`;
         this.battleLog.push(victoryNote);
-        return { ok: true, entry, result, gameOver: true };
+        return { ok: true, entry, result, mover: moverSnapshot, gameOver: true };
       }
     }
 
     this.turn = this.turn === "white" ? "black" : "white";
-    return { ok: true, entry, result, gameOver: false };
+    return { ok: true, entry, result, mover: moverSnapshot, gameOver: false };
   }
 
   planKnightHunt(from, to) {
@@ -109,6 +117,11 @@ export class WizardMatch {
     }
 
     const knight = this.board.removePiece(from);
+    const moverSnapshot = {
+      type: knight.type,
+      side: knight.side,
+      label: knight.label,
+    };
     const captured = this.board.removePiece(to);
     this.board.placePiece(knight, to);
 
@@ -135,7 +148,9 @@ export class WizardMatch {
       this.status = "finished";
       this.winner = knight.side;
       gameOver = true;
-      this.battleLog.push(`${knight.side.toUpperCase()} claims the chamber in a single relentless hunt!`);
+      this.battleLog.push(
+        `${knight.side.toUpperCase()} claims the chamber in a single relentless hunt!`
+      );
     } else {
       this.turn = this.turn === "white" ? "black" : "white";
     }
@@ -143,7 +158,12 @@ export class WizardMatch {
     return {
       ok: true,
       path: plan.path,
+      mover: moverSnapshot,
       captured: captured || null,
+      result: {
+        mover: moverSnapshot,
+        captured: captured || null,
+      },
       gameOver,
       winner: this.winner || null,
     };

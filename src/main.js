@@ -13,6 +13,16 @@ let lastCaptureKey = null;
 let lastMovedKey = null;
 let capturedByWhite = [];
 let capturedByBlack = [];
+let boardLocked = false;
+let onPieceCaptured = null;
+
+export function setOnPieceCaptured(handler) {
+  onPieceCaptured = typeof handler === "function" ? handler : null;
+}
+
+export function setChamberInputLocked(locked) {
+  boardLocked = Boolean(locked);
+}
 
 export function resetBoardMatch(payload = {}) {
   const nextName =
@@ -39,6 +49,7 @@ export function resetBoardMatch(payload = {}) {
   lastMovedKey = null;
   capturedByWhite = [];
   capturedByBlack = [];
+  boardLocked = false;
   render();
 }
 
@@ -89,27 +100,57 @@ function spawnRubbleBurst(cell, capturedSide) {
 }
 
 function handleSquareClick(x, y) {
-  if (match.status !== "active") return;
+  if (boardLocked || match.status !== "active") return;
 
   const clicked = [x, y];
   const clickedKey = squareKey(clicked);
   const isLegalDestination = legalTargets.some((sq) => squareKey(sq) === clickedKey);
 
   if (selected && isLegalDestination) {
-    const outcome = match.makeMove(selected, clicked);
+    const originSquare = [...selected];
+    const moverSide = match.turn;
+    const outcome = match.makeMove(originSquare, clicked);
     if (outcome.ok) {
+      const captured = outcome.result?.captured || null;
+      const mover = outcome.result?.mover || null;
+
       lastMovedKey = clickedKey;
-      if (outcome.result?.captured) {
+      if (captured) {
         lastCaptureKey = clickedKey;
-        if (outcome.result.captured.side === "black") {
-          capturedByWhite.push(outcome.result.captured);
+        if (captured.side === "black") {
+          capturedByWhite.push(captured);
         } else {
-          capturedByBlack.push(outcome.result.captured);
+          capturedByBlack.push(captured);
         }
       } else {
         lastCaptureKey = null;
       }
+
+      selected = null;
+      legalTargets = [];
+
+      if (captured && onPieceCaptured) {
+        boardLocked = true;
+        onPieceCaptured(
+          {
+            attackerRole: mover?.type || "soldier",
+            attackerSide: mover?.side || moverSide,
+            targetRole: captured.type || "soldier",
+            targetSide: captured.side,
+            from: originSquare,
+            to: clicked,
+          },
+          () => {
+            boardLocked = false;
+            render();
+          }
+        );
+      } else {
+        render();
+      }
+      return;
     }
+
     selected = null;
     legalTargets = [];
     render();

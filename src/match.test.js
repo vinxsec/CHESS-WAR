@@ -1,8 +1,17 @@
-import { describe, it, beforeEach, afterEach } from "node:test";
+import { describe, it, beforeEach, afterEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { WizardMatch } from "./match.js";
 import { findKnightHuntPath } from "./hunt.js";
 import { ChamberStage } from "./chamber.stage.js";
+import { ChamberSilentReel, SUBPLOT_REVELATIONS } from "./silent.reel.js";
+import { ChamberAttackSequence } from "./chamber.attack.js";
+import {
+  setOnPieceCaptured,
+  setChamberInputLocked,
+  resetBoardMatch,
+} from "./main.js";
+
+const rafTimers = new Set();
 
 function ensureTestEnv() {
   if (typeof globalThis.localStorage === "undefined") {
@@ -62,6 +71,8 @@ function ensureTestEnv() {
     const winListeners = {};
     globalThis.window = {
       devicePixelRatio: 1,
+      innerWidth: 1280,
+      innerHeight: 720,
       addEventListener: (type, fn) => {
         winListeners[type] = winListeners[type] || [];
         winListeners[type].push(fn);
@@ -74,12 +85,29 @@ function ensureTestEnv() {
   }
 
   if (typeof globalThis.requestAnimationFrame === "undefined") {
-    globalThis.requestAnimationFrame = () => 1;
+    let nextId = 1;
+    globalThis.requestAnimationFrame = (cb) => {
+      const id = nextId++;
+      const timer = setTimeout(() => {
+        rafTimers.delete(timer);
+        if (typeof cb === "function") cb(performance.now() + 3000);
+      }, 0);
+      if (typeof timer.unref === "function") timer.unref();
+      rafTimers.add(timer);
+      return id;
+    };
     globalThis.cancelAnimationFrame = () => {};
   }
 }
 
 ensureTestEnv();
+
+after(() => {
+  for (const timer of rafTimers) {
+    clearTimeout(timer);
+  }
+  rafTimers.clear();
+});
 
 describe("WizardMatch core rules", () => {
   it("starts on white's turn with 32 pieces placed", () => {
@@ -104,13 +132,15 @@ describe("WizardMatch core rules", () => {
     assert.equal(match.turn, "white");
   });
 
-  it("records captures and ends the match when a king is shattered", () => {
+  it("records captures, includes mover metadata, and ends the match on king capture", () => {
     const match = new WizardMatch();
     const knight = match.board.removePiece([1, 0]);
     match.board.placePiece(knight, [3, 5]);
 
     const outcome = match.makeMove([3, 5], [4, 7]);
     assert.equal(outcome.ok, true);
+    assert.equal(outcome.mover?.type, "knight");
+    assert.equal(outcome.mover?.side, "white");
     assert.equal(outcome.gameOver, true);
     assert.equal(match.status, "finished");
     assert.equal(match.winner, "white");
@@ -139,6 +169,7 @@ describe("Knight Hunt & Vanguard pathfinder", () => {
     const beforeLogCount = match.battleLog.length;
     const outcome = match.executeKnightHunt([1, 0], [2, 2]);
     assert.equal(outcome.ok, true);
+    assert.equal(outcome.mover?.type, "knight");
     assert.equal(match.board.getPieceAt([1, 0]), null);
     assert.equal(match.board.getPieceAt([2, 2])?.type, "knight");
     assert.ok(match.battleLog.length > beforeLogCount);
@@ -194,5 +225,122 @@ describe("ChamberStage Three.js intro & save slots", () => {
     assert.equal(parsed["3"].commanderName, "Vanguard");
     assert.equal(stage.phase, "announced");
     assert.ok(stage.banner.textContent.includes("Vanguard"));
+  });
+});
+
+describe("ChamberSilentReel cards, riddle & fallen subplots", () => {
+  let reel;
+
+  beforeEach(() => {
+    reel = new ChamberSilentReel(globalThis.document.body);
+  });
+
+  afterEach(() => {
+    reel.destroy();
+  });
+
+  it("ends the board riddle question with a question mark", () => {
+    const riddleCard = reel.cards.find((c) => c.speaker === "RIDDLE OF THE BOARD");
+    assert.ok(riddleCard);
+    assert.match(riddleCard.line, /started the war\?/);
+  });
+
+  it("advances cards with advanceCard and invokes onDone on finish", () => {
+    let finished = false;
+    reel.play(() => {
+      finished = true;
+    });
+    assert.equal(reel.active, true);
+    assert.equal(reel.cardIndex, 0);
+
+    reel.advanceCard();
+    assert.equal(reel.cardIndex, 1);
+
+    reel.finish(true);
+    assert.equal(reel.active, false);
+    assert.equal(finished, true);
+  });
+
+  it("selects the Black Queen & White King subplot for cross-royal captures", () => {
+    reel.playFallenSubplot(
+      {
+        attackerRole: "queen",
+        attackerSide: "black",
+        targetRole: "king",
+        targetSide: "white",
+      },
+      () => {}
+    );
+    assert.equal(reel.active, true);
+    assert.equal(reel.queue[0], SUBPLOT_REVELATIONS.black_queen_white_king);
+    reel.finish(false);
+  });
+
+  it("falls back to faction subplot cards for standard captures", () => {
+    reel.playFallenSubplot(
+      {
+        attackerRole: "pawn",
+        attackerSide: "white",
+        targetRole: "pawn",
+        targetSide: "black",
+      },
+      () => {}
+    );
+    assert.equal(reel.active, true);
+    assert.ok(reel.queue.length >= 1);
+    reel.finish(false);
+  });
+});
+
+describe("ChamberAttackSequence overlay & fallback", () => {
+  let attack;
+
+  beforeEach(() => {
+    attack = new ChamberAttackSequence(globalThis.document.body);
+  });
+
+  afterEach(() => {
+    attack.destroy();
+  });
+
+  it("opens full-screen overlay, completes animation loop, and invokes onComplete", async () => {
+    let completed = false;
+    await attack.playAttack(
+      {
+        attackerRole: "knight",
+        attackerSide: "white",
+        targetRole: "rook",
+        targetSide: "black",
+      },
+      () => {
+        completed = true;
+      }
+    );
+
+    for (let i = 0; i < 6 && !completed; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    assert.equal(completed, true);
+    assert.equal(attack.active, false);
+    assert.equal(attack.overlay.style.display, "none");
+  });
+});
+
+describe("Main match hooks & reset state", () => {
+  afterEach(() => {
+    setChamberInputLocked(false);
+    setOnPieceCaptured(null);
+  });
+
+  it("registers capture callbacks, locks input, and resets board match state", () => {
+    let callbackCount = 0;
+    setOnPieceCaptured(() => {
+      callbackCount += 1;
+    });
+    setChamberInputLocked(true);
+
+    resetBoardMatch({ commanderName: "Yuki", slot: 1 });
+    assert.equal(callbackCount, 0);
   });
 });

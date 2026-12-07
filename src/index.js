@@ -1,8 +1,12 @@
-import "./style.css"; // Update path if your CSS file has a different name
+import "./style.css";
 import { ChamberStage } from "./chamber.stage.js";
 import { ChamberSilentReel } from "./silent.reel.js";
 import { ChamberAttackSequence } from "./chamber.attack.js";
-import { initChamber, resetBoardMatch } from "./main.js";
+import {
+  initChamber,
+  resetBoardMatch,
+  setOnPieceCaptured,
+} from "./main.js";
 
 const SAVE_SLOTS_KEY = "wizarding_chess_save_slots_v1";
 
@@ -38,7 +42,7 @@ function styleAllButtons() {
   if (typeof document === "undefined") return;
   document
     .querySelectorAll(
-      ".chamber-stage-overlay button, .chamber-silent-reel button, .chamber-attack button, button.hunt-btn, .reset-btn"
+      ".chamber-stage-overlay button, .chamber-silent-reel button, .chamber-attack button, .chamber-attack-overlay button, button.hunt-btn, .reset-btn"
     )
     .forEach((btn) => {
       styleGothicButton(btn, btn.classList.contains("active"));
@@ -98,6 +102,9 @@ function startChamberFlow() {
 
   initChamber();
   bindResetButton();
+  setOnPieceCaptured((moveEvent, done) => {
+    triggerCaptureSequence(moveEvent, done);
+  });
 
   chamberStage.overlay?.addEventListener("click", () => {
     requestAnimationFrame(styleAllButtons);

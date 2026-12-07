@@ -11,6 +11,14 @@ function smoothstep(t) {
   return clamped * clamped * (3 - 2 * clamped);
 }
 
+function normalizeRole(role) {
+  const r = String(role || "soldier").toLowerCase();
+  if (r === "pawn") return "soldier";
+  if (r === "rook") return "vanguard";
+  if (r === "bishop") return "mage";
+  return r;
+}
+
 /**
  * Re-opens the chamber overlay when a chess move performs an attack,
  * animating the attacker's strike with a faint eye glow behind the visor
@@ -47,17 +55,19 @@ export class ChamberAttackSequence {
       display: none;
       align-items: center;
       justify-content: center;
-      background: rgba(6, 5, 5, 0.94);
-      padding: 1rem;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(68, 22, 18, 0.28) 0%, rgba(6, 5, 5, 0.96) 75%),
+        #060505;
+      padding: 0;
       box-sizing: border-box;
     `;
 
     this.viewport = document.createElement("div");
     this.viewport.style.cssText = `
-      width: min(1140px, 96vw);
-      height: min(520px, 62vh);
       position: relative;
-      border: 1px solid rgba(229, 163, 61, 0.25);
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
       background: #090706;
     `;
 
@@ -120,8 +130,8 @@ export class ChamberAttackSequence {
       return;
     }
     const rect = this.viewport.getBoundingClientRect();
-    const w = Math.max(1, Math.floor(rect.width));
-    const h = Math.max(1, Math.floor(rect.height));
+    const w = Math.max(1, Math.floor(rect.width || window.innerWidth || 1));
+    const h = Math.max(1, Math.floor(rect.height || window.innerHeight || 1));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
@@ -129,9 +139,10 @@ export class ChamberAttackSequence {
 
   makeRig(role, side) {
     if (!this.THREE) return null;
-    return role === "knight"
+    const normalized = normalizeRole(role);
+    return normalized === "knight"
       ? createKnightOnWarhorseMesh(this.THREE, side)
-      : createWarriorMesh(this.THREE, role, side);
+      : createWarriorMesh(this.THREE, normalized, side);
   }
 
   /**
@@ -143,7 +154,12 @@ export class ChamberAttackSequence {
    * @param {"white"|"black"} attackSpec.targetSide
    * @param {Function} [onComplete]
    */
-  async playAttack(attackSpec, onComplete) {
+  async playAttack(attackSpec = {}, onComplete) {
+    if (this.active) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+
     this.onDone = onComplete;
     this.active = true;
     this.overlay.style.display = "flex";
@@ -169,6 +185,11 @@ export class ChamberAttackSequence {
       attackSpec.targetSide || "black"
     );
 
+    if (!attackerRig || !targetRig) {
+      this.finish();
+      return;
+    }
+
     const startZ = BOARD_TILE_SIZE * 1.15;
     const targetZ = -BOARD_TILE_SIZE * 1.15;
 
@@ -187,43 +208,50 @@ export class ChamberAttackSequence {
 
     const step = (now) => {
       if (!this.active) return;
-      const t = Math.min(1, (now - startTime) / durationMs);
 
-      // 0.0 -> 0.55: Advance & faint eye glow activates during attack
-      // 0.55 -> 0.8: Strike & target recoils
-      // 0.8 -> 1.0: Settle & eye glow fades
-      const advanceP = smoothstep(t / 0.55);
-      const strikeP = t > 0.55 ? Math.sin(smoothstep((t - 0.55) / 0.35) * Math.PI) : 0;
-      const eyeGlow =
-        t < 0.15
-          ? smoothstep(t / 0.15) * 0.75
-          : t < 0.8
-            ? 0.75
-            : (1 - smoothstep((t - 0.8) / 0.2)) * 0.75;
+      try {
+        const t = Math.min(1, (now - startTime) / durationMs);
 
-      attackerRig.root.position.z =
-        startZ + (targetZ + 1.6 - startZ) * advanceP + strikeP * 0.45;
-      attackerRig.pivot.rotation.x = strikeP * 0.38;
+        const advanceP = smoothstep(t / 0.55);
+        const strikeP = t > 0.55 ? Math.sin(smoothstep((t - 0.55) / 0.35) * Math.PI) : 0;
+        const eyeGlow =
+          t < 0.15
+            ? smoothstep(t / 0.15) * 0.75
+            : t < 0.8
+              ? 0.75
+              : (1 - smoothstep((t - 0.8) / 0.2)) * 0.75;
 
-      if (attackerRig.leftLeg && attackerRig.rightLeg) {
-        const stride = t < 0.55 ? Math.sin(now * 0.012) * 0.35 : 0;
-        attackerRig.leftLeg.rotation.x = stride;
-        attackerRig.rightLeg.rotation.x = -stride;
-      }
+        attackerRig.root.position.z =
+          startZ + (targetZ + 1.6 - startZ) * advanceP + strikeP * 0.45;
+        if (attackerRig.pivot) {
+          attackerRig.pivot.rotation.x = strikeP * 0.38;
+        }
 
-      targetRig.pivot.rotation.x = -strikeP * 0.52;
-      targetRig.pivot.position.z = -strikeP * 0.35;
+        if (attackerRig.leftLeg && attackerRig.rightLeg) {
+          const stride = t < 0.55 ? Math.sin(now * 0.012) * 0.35 : 0;
+          attackerRig.leftLeg.rotation.x = stride;
+          attackerRig.rightLeg.rotation.x = -stride;
+        }
 
-      setUnitEyeGlow(attackerRig, eyeGlow);
-      setUnitEyeGlow(targetRig, 0);
+        if (targetRig.pivot) {
+          targetRig.pivot.rotation.x = -strikeP * 0.52;
+          targetRig.pivot.position.z = -strikeP * 0.35;
+        }
 
-      if (this.renderer && typeof this.renderer.render === "function") {
-        this.renderer.render(this.scene, this.camera);
-      }
+        setUnitEyeGlow(attackerRig, eyeGlow);
+        setUnitEyeGlow(targetRig, 0);
 
-      if (t < 1) {
-        this.rafId = requestAnimationFrame(step);
-      } else {
+        if (this.renderer && typeof this.renderer.render === "function") {
+          this.renderer.render(this.scene, this.camera);
+        }
+
+        if (t < 1) {
+          this.rafId = requestAnimationFrame(step);
+        } else {
+          this.scene.remove(attackerRig.root, targetRig.root);
+          this.finish();
+        }
+      } catch {
         this.scene.remove(attackerRig.root, targetRig.root);
         this.finish();
       }
@@ -238,7 +266,9 @@ export class ChamberAttackSequence {
     this.overlay.style.display = "none";
     this.overlay.setAttribute("aria-hidden", "true");
     if (typeof this.onDone === "function") {
-      this.onDone();
+      const done = this.onDone;
+      this.onDone = null;
+      done();
     }
   }
 

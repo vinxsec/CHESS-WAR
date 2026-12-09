@@ -1,10 +1,20 @@
 # Chess War
 
+## Synopsis
+
 A theatrical, story-driven chess battle game built with vanilla JavaScript, Webpack, and Three.js—combining turn-based stone-piece combat, shortest-path Knight Hunts, a pre-battle chamber curtain and silent-movie reel, full-screen 3D strike sequences, and secret character subplots revealed when pieces fall.
 
 This chess is also welcoming for beginners because it highlights all possible legal paths where you can move your selected piece.
 
-Making this project was possible because of **The Odin Project: Knights Travails**, which provided the algorithmic foundation to make this happen. Initially, the idea was simply to bring *Harry Potter* Wizarding Chess to life—the best part of the entire franchise, and the sport that felt real and made it worthwhile. In the process, as the project kept evolving, it grew beyond mere wizarding chess into something entirely of its own.
+Making this project was possible because of **The Odin Project: Knights Travails**, which provided the algorithmic foundation to make this happen. Initially, the idea was simply to bring *Harry Potter* Wizarding Chess to life—the best part of the entire franchise, and the sport that felt real and made it worthwhile. In the process, as the project kept evolving, it grew beyond mere wizarding chess into something entirely of its own. To elevate this even further, I recommend listening to *Les Misérables* as part of the soundtrack while playing **CHESS WAR**. I drew inspiration from the song *"One Day More"* for the silent-movie reel. This is another dream come true, even if under bittersweet conditions. My dream has finally come true—because away from everything else, tucked away into this soft melancholic code of art is what I can only do. One day more towards my freedom, will that sweet match be mine? I fight for you, in this match, the checkmate shall be made! This was also my first time trying THREE.JS!## Synopsis
+
+A theatrical, story-driven chess battle game built with vanilla JavaScript, Webpack, and Three.js—combining turn-based stone-piece combat, shortest-path Knight Hunts, a pre-battle chamber curtain and silent-movie reel, full-screen 3D strike sequences, and secret character subplots revealed when pieces fall.
+
+This chess is also welcoming for beginners because it highlights all possible legal paths where you can move your selected piece.
+
+Making this project was possible because of **The Odin Project: Knights Travails**, which provided the algorithmic foundation to make this happen. Initially, the idea was simply to bring *Harry Potter* Wizarding Chess to life—the best part of the entire franchise, and the sport that felt real and made it worthwhile. In the process, as the project kept evolving, it grew beyond mere wizarding chess into something entirely of its own. To elevate this even further, I recommend listening to *Les Misérables* as part of the soundtrack while playing **CHESS WAR**. I drew inspiration from the song *"One Day More"* for the silent-movie reel. This is another dream come true, even if under bittersweet conditions. My dream has finally come true—because away from everything else, tucked away into this soft melancholic code of art is what I can only do.
+
+
 
 ## How Chess War Was Built: The 5-Step Design Process
 
